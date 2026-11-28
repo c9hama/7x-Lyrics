@@ -54,6 +54,8 @@ class MainActivity : ComponentActivity() {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         }
         AppSettings.load(this)
+        requestMicIfAsked(intent)
+        setUpUpdates()
         findViewById<Button>(R.id.aa_install).setOnClickListener { AutoInstaller.reinstallForAndroidAuto(this) }
         findViewById<Button>(R.id.clear_error).setOnClickListener {
             CrashLog.clear()
@@ -100,6 +102,92 @@ class MainActivity : ComponentActivity() {
         val text = CrashLog.read()
         findViewById<View>(R.id.error_section).visibility = if (text == null) View.GONE else View.VISIBLE
         findViewById<TextView>(R.id.error_text).text = text.orEmpty()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        requestMicIfAsked(intent)
+        if (intent.getBooleanExtra(com.aalyrics.update.Updater.EXTRA_SHOW_UPDATE, false)) com.aalyrics.update.Updater.known(this)?.let(::showUpdate)
+    }
+
+    // ---- Updates ----
+
+    private var checking = false
+
+    private fun setUpUpdates() {
+        val status = findViewById<TextView>(R.id.update_status)
+        status.text = getString(R.string.update_version, com.aalyrics.update.Updater.installedVersion(this))
+        findViewById<Switch>(R.id.update_auto_switch).apply {
+            isChecked = com.aalyrics.update.Updater.autoCheck(this@MainActivity)
+            setOnCheckedChangeListener { _, on -> com.aalyrics.update.Updater.setAutoCheck(this@MainActivity, on) }
+        }
+        findViewById<Button>(R.id.update_check).setOnClickListener { checkForUpdate(force = true) }
+        findViewById<Button>(R.id.update_button).setOnClickListener { startUpdate() }
+        com.aalyrics.update.Updater.schedule(this)
+        com.aalyrics.update.Updater.known(this)?.let(::showUpdate)
+        if (com.aalyrics.update.Updater.autoCheck(this)) checkForUpdate(force = false)
+    }
+
+    private fun checkForUpdate(force: Boolean) {
+        if (checking) return
+        checking = true
+        val status = findViewById<TextView>(R.id.update_status)
+        val version = getString(R.string.update_version, com.aalyrics.update.Updater.installedVersion(this))
+        if (force) status.text = getString(R.string.update_checking)
+        lifecycleScope.launch {
+            runCatching { com.aalyrics.update.Updater.check(this@MainActivity, force) }
+                .onSuccess { release ->
+                    if (release != null) {
+                        showUpdate(release)
+                        status.text = version
+                    } else {
+                        findViewById<View>(R.id.update_card).visibility = View.GONE
+                        status.text = if (force) "$version · ${getString(R.string.update_latest)}" else version
+                    }
+                }
+                .onFailure { if (force) status.text = getString(R.string.update_failed, it.message ?: it.javaClass.simpleName) }
+            checking = false
+        }
+    }
+
+    private var pendingRelease: com.aalyrics.update.Updater.Release? = null
+
+    private fun showUpdate(release: com.aalyrics.update.Updater.Release) {
+        pendingRelease = release
+        findViewById<View>(R.id.update_card).visibility = View.VISIBLE
+        findViewById<TextView>(R.id.update_title).text = getString(R.string.update_available, release.version)
+        findViewById<TextView>(R.id.update_notes).text = release.notes
+            .replace(Regex("(?m)^#+\\s*"), "").replace("**", "") // plain text from the Markdown notes
+    }
+
+    /** One tap: download the release APK and hand it to Android's installer. */
+    private fun startUpdate() {
+        val release = pendingRelease ?: return
+        if (!AutoInstaller.canInstall(this)) return // Android asks once to allow installing apps
+        val button = findViewById<Button>(R.id.update_button)
+        val status = findViewById<TextView>(R.id.update_status)
+        button.isEnabled = false
+        lifecycleScope.launch {
+            runCatching {
+                com.aalyrics.update.Updater.download(this@MainActivity, release) { f ->
+                    status.text = getString(R.string.update_downloading, (f * 100).toInt())
+                }
+            }.onSuccess { apk ->
+                status.text = getString(R.string.update_installing)
+                AutoInstaller.install(this@MainActivity, apk)
+            }.onFailure {
+                status.text = it.message ?: getString(R.string.update_failed, it.javaClass.simpleName)
+            }
+            button.isEnabled = true
+        }
+    }
+
+    /** Opened from 7x Browser's "allow the microphone" notification. */
+    private fun requestMicIfAsked(intent: Intent?) {
+        if (intent?.getBooleanExtra(com.aalyrics.car.browser.BrowserInput.EXTRA_REQUEST_MIC, false) != true) return
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 2)
+        }
     }
 
     override fun onResume() {

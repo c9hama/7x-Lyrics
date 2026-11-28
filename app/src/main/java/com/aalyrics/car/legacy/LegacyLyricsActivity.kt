@@ -8,6 +8,21 @@ import android.view.VelocityTracker
 import android.view.ViewConfiguration
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import com.aalyrics.R
 import androidx.car.app.SurfaceContainer
 import com.aalyrics.AppSettings
 import com.aalyrics.CrashLog
@@ -16,6 +31,7 @@ import com.aalyrics.car.CarKeepAliveService
 import com.aalyrics.car.DemoMode
 import com.aalyrics.car.LyricsRenderer
 import com.aalyrics.source.NowPlayingTracker
+import com.aalyrics.source.wantsToPlay
 import com.google.android.apps.auto.sdk.CarActivity
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
@@ -30,6 +46,15 @@ import kotlin.math.abs
  */
 class LegacyLyricsActivity : CarActivity() {
     private lateinit var renderer: LyricsRenderer
+    private lateinit var lyricsView: SurfaceView
+    private lateinit var videoLayer: LinearLayout
+    private lateinit var videoContent: FrameLayout
+    private var webView: WebView? = null
+    private var fullscreenView: View? = null
+    private var resumeMusicOnClose = false
+    private var videoQuery = ""
+    private var videoHost: String? = null // Invidious host in use; null = YouTube
+    private var videoRequest = 0
     private val scope = MainScope() + CrashLog.handler
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -48,6 +73,7 @@ class LegacyLyricsActivity : CarActivity() {
         renderer.onSurfaceLost = {}
 
         val view = SurfaceView(this)
+        lyricsView = view
         // A SurfaceView normally sits behind the window, and the SDK paints its (hidden) app-bar
         // background over the top strip of that window. Draw above the window instead.
         view.setZOrderOnTop(true)
@@ -55,6 +81,12 @@ class LegacyLyricsActivity : CarActivity() {
             override fun surfaceCreated(holder: SurfaceHolder) = Unit
 
             override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+                if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) {
+                    // Debug: where Android Auto put us (full screen or beside another app).
+                    val loc = IntArray(2).also { lyricsView.getLocationOnScreen(it) }
+                    val screen = resources.displayMetrics
+                    android.util.Log.i("CarSurface", "lyrics ${width}x$height at ${loc[0]},${loc[1]} on ${screen.widthPixels}x${screen.heightPixels} dpi=${screen.densityDpi}")
+                }
                 val dpi = resources.displayMetrics.densityDpi
                 renderer.onSurfaceAvailable(SurfaceContainer(holder.surface, width, height, dpi))
                 renderer.onVisibleAreaChanged(Rect(0, 0, width, height))
@@ -106,7 +138,18 @@ class LegacyLyricsActivity : CarActivity() {
             }
             true
         }
-        setContentView(view)
+        val root = FrameLayout(this)
+        root.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        videoContent = FrameLayout(this)
+        videoLayer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.BLACK)
+            visibility = View.GONE
+            addView(videoBar(), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (44 * resources.displayMetrics.density).toInt()))
+            addView(videoContent, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        }
+        root.addView(videoLayer, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        setContentView(root)
 
         scope.launch {
             // Debug builds can show made-up songs instead (README screenshots); see DemoMode.
@@ -140,11 +183,11 @@ class LegacyLyricsActivity : CarActivity() {
 
     private fun handleControl(control: LyricsRenderer.Control) {
         val controls = NowPlayingTracker.state.value.controller?.transportControls
-        val playing = NowPlayingTracker.state.value.playback?.state == PlaybackState.STATE_PLAYING
+        val playing = NowPlayingTracker.state.value.let { it.playback.wantsToPlay || it.loading }
         when (control) {
-            LyricsRenderer.Control.PREVIOUS -> controls?.skipToPrevious()
-            LyricsRenderer.Control.PLAY_PAUSE -> if (playing) controls?.pause() else controls?.play()
-            LyricsRenderer.Control.NEXT -> controls?.skipToNext()
+            LyricsRenderer.Control.PREVIOUS -> { NowPlayingTracker.noteSkipRequested(); controls?.skipToPrevious() }
+            LyricsRenderer.Control.PLAY_PAUSE -> if (playing) { NowPlayingTracker.notePauseRequested(); controls?.pause() } else controls?.play()
+            LyricsRenderer.Control.NEXT -> { NowPlayingTracker.noteSkipRequested(); controls?.skipToNext() }
             LyricsRenderer.Control.LIKE -> NowPlayingTracker.press(NowPlayingTracker.Toggle.LIKE)
             LyricsRenderer.Control.DISLIKE -> NowPlayingTracker.press(NowPlayingTracker.Toggle.DISLIKE)
             LyricsRenderer.Control.SHUFFLE -> NowPlayingTracker.press(NowPlayingTracker.Toggle.SHUFFLE)
@@ -153,14 +196,146 @@ class LegacyLyricsActivity : CarActivity() {
             LyricsRenderer.Control.LATER -> LyricsEngine.nudge(-LyricsEngine.SYNC_STEP_MS)
             LyricsRenderer.Control.RESET -> LyricsEngine.resetOffset()
             LyricsRenderer.Control.DISMISS -> LyricsEngine.dismissTimingWarning()
+            LyricsRenderer.Control.VIDEO -> openVideo()
             LyricsRenderer.Control.ADJUST, LyricsRenderer.Control.DONE -> Unit
         }
     }
 
+    // ---- Experimental: watch the song's video on the car screen ----------------------------
+
+    /** Pauses the music and opens a YouTube search for the current song in a browser on the car screen. */
+    private fun openVideo() {
+        val track = LyricsEngine.display.value.track ?: return
+        val state = NowPlayingTracker.state.value
+        resumeMusicOnClose = state.playback.wantsToPlay || state.loading
+        if (resumeMusicOnClose) {
+            NowPlayingTracker.notePauseRequested()
+            state.controller?.transportControls?.pause()
+        }
+        videoQuery = "${track.title} ${track.artist}".trim()
+        val web = webView ?: createWebView().also { webView = it }
+        web.onResume()
+        web.loadDataWithBaseURL(null, LOADING_PAGE, "text/html", "utf-8", null)
+        val request = ++videoRequest
+        scope.launch {
+            // Ad-free Invidious first; YouTube (with the ad skipper) if no server works.
+            // Debug builds: `adb shell run-as com.aalyrics.view touch files/force_youtube` tests the fallback.
+            val forceYouTube = applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0 &&
+                java.io.File(filesDir, "force_youtube").exists()
+            val host = if (forceYouTube) null else AdFreeVideo.findHost()
+            if (request != videoRequest || videoLayer.visibility != View.VISIBLE) return@launch
+            videoHost = host
+            web.loadUrl(host?.let { AdFreeVideo.invidiousSearch(it, videoQuery) } ?: AdFreeVideo.youTubeSearch(videoQuery))
+        }
+        // The lyrics surface draws above the window; hide it so the browser shows.
+        lyricsView.visibility = View.GONE
+        videoLayer.visibility = View.VISIBLE
+    }
+
+    private fun closeVideo() {
+        videoRequest++
+        hideFullscreen()
+        webView?.apply {
+            loadUrl("about:blank") // stops the video and its sound
+            onPause()
+        }
+        videoLayer.visibility = View.GONE
+        lyricsView.visibility = View.VISIBLE
+        // Pick the music back up if the video interrupted it.
+        if (resumeMusicOnClose) NowPlayingTracker.state.value.controller?.transportControls?.play()
+        resumeMusicOnClose = false
+    }
+
+    private fun createWebView(): WebView {
+        val web = WebView(this)
+        if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) WebView.setWebContentsDebuggingEnabled(true)
+        web.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            mediaPlaybackRequiresUserGesture = false
+        }
+        web.webViewClient = object : WebViewClient() {
+            // Keep YouTube pages inside the car browser instead of handing them to the phone's apps.
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                val scheme = request.url.scheme
+                return scheme != "http" && scheme != "https"
+            }
+
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                val host = request.url.host ?: return null
+                if (AdFreeVideo.AD_HOSTS.none { host == it || host.endsWith(".$it") }) return null
+                return WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
+            }
+
+            // YouTube is a single-page app: inject on full loads and on in-page navigation.
+            override fun onPageFinished(view: WebView, url: String?) = injectAdSkip(view, url)
+            override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) = injectAdSkip(view, url)
+
+            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                if (request.isForMainFrame) fallBackToYouTube(view, request)
+            }
+
+            override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
+                if (request.isForMainFrame && response.statusCode >= 400) fallBackToYouTube(view, request)
+            }
+        }
+        web.webChromeClient = object : WebChromeClient() {
+            override fun onShowCustomView(view: View, callback: CustomViewCallback) {
+                hideFullscreen()
+                fullscreenView = view
+                videoContent.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            }
+            override fun onHideCustomView() = hideFullscreen()
+        }
+        videoContent.addView(web, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        return web
+    }
+
+    /** Slim bar above the browser: "✕ Back to lyrics" (48dp tap height). */
+    private fun videoBar(): View {
+        val d = resources.displayMetrics.density
+        return TextView(this).apply {
+            text = "✕   " + getString(R.string.video_close)
+            textSize = 16f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding((16 * d).toInt(), 0, (16 * d).toInt(), 0)
+            setBackgroundColor(Color.rgb(20, 33, 61)) // 7X ink
+            minHeight = (48 * d).toInt()
+            setOnClickListener { closeVideo() }
+        }
+    }
+
+    private fun injectAdSkip(view: WebView, url: String?) {
+        val host = url?.let { android.net.Uri.parse(it).host } ?: return
+        if (host == "youtube.com" || host.endsWith(".youtube.com")) view.evaluateJavascript(AdFreeVideo.AD_SKIP_JS, null)
+    }
+
+    /** The Invidious server failed to load the page: forget it and use YouTube instead. */
+    private fun fallBackToYouTube(view: WebView, request: WebResourceRequest) {
+        val host = videoHost ?: return
+        if (request.url.host != host) return
+        AdFreeVideo.markBroken(host)
+        videoHost = null
+        view.loadUrl(AdFreeVideo.youTubeSearch(videoQuery))
+    }
+
+    private fun hideFullscreen() {
+        fullscreenView?.let { videoContent.removeView(it) }
+        fullscreenView = null
+    }
+
     override fun onDestroy() {
+        webView?.destroy()
+        webView = null
         scope.cancel()
         renderer.release()
         CarKeepAliveService.stop(this)
         super.onDestroy()
+    }
+
+    private companion object {
+        const val LOADING_PAGE = "<html><body style='margin:0;background:#000;color:#fff;font-family:sans-serif;" +
+            "display:flex;align-items:center;justify-content:center;height:100vh'>Finding an ad-free source…</body></html>"
     }
 }

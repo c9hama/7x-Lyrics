@@ -90,6 +90,11 @@ The next 5 songs in your queue are fetched ahead, so lyrics keep working in tunn
 4. Android Auto settings → tap **Version** about 10 times → ⋮ → **Developer settings** → turn on **Unknown sources**.
 5. Reconnect to the car and open **7x Lyrics** from the app grid.
 
+From version 0.0.7 on, the app checks GitHub for new releases (once a day, and from **Check now**
+in the phone app) and notifies you. **Update** downloads the new version and installs it the same
+way as "Install for Android Auto", so the car keeps showing the app; tap **Update** on Android's
+screen to finish.
+
 ## How it works
 
 - **Now playing:** reads YouTube Music's media session (title, artist, position, controls)
@@ -99,6 +104,58 @@ The next 5 songs in your queue are fetched ahead, so lyrics keep working in tunn
   [Fermata Auto](https://github.com/AndreyPavlenko/Fermata)), drawing every frame itself on a surface.
 - **"Install for Android Auto"** reinstalls the app's own APK through Android's package installer
   with the Play Store recorded as installer, the method AAAD uses, which is what real cars check.
+
+## Wide screens: lyrics next to your map
+
+On a wide car screen, 7x Lyrics opens in a large panel with your navigation app (Waze, Google
+Maps) in a smaller panel beside it, so you can follow the road and the song at the same time.
+
+### How it works
+
+This is Android Auto's own wide-screen layout, not something 7x Lyrics draws. When the screen
+is wide enough, Android Auto splits it: the app you open gets the main panel, and a column beside
+it keeps a card from your **navigation app** (and sometimes the media player). 7x Lyrics only
+receives the main panel's size and lays itself out to fit:
+
+- a panel clearly wider than tall gets **lyrics on the left, cover and song details on the right**;
+- a panel close to square gets the **stacked layout**: song details on top, lyrics in the middle,
+  controls underneath. The controls shrink a little rather than drop buttons, so like, dislike,
+  shuffle and repeat stay available.
+
+Measured with Google's Desktop Head Unit:
+
+| Screen | Typical cars | 7x Lyrics opens | Its area | Layout |
+| --- | --- | --- | --- | --- |
+| 800×480 | older 6–7" units | full screen | 800×400 | lyrics + cover |
+| 1024×600 | 7" aftermarket | full screen | 1024×520 | lyrics + cover |
+| 1280×480 | wide budget units | split, next to the map | 770×460 | lyrics + cover |
+| 1280×720 | 7–9" factory screens | split | 770×700 | stacked |
+| 1920×720 | 10–12" wide (e.g. 2024–25 Toyota Corolla) | split | wide panel | lyrics + cover |
+| 1920×1080 | 10"+ full HD | split | 1155×1050 | stacked |
+
+Portrait screens and 2560×1080 couldn't be tested: the Desktop Head Unit either doesn't offer
+them or doesn't accept touches in portrait.
+
+### Why Waze can be full screen and 7x Lyrics can't
+
+Android Auto treats **navigation apps** specially. A navigation app such as Waze or Google Maps
+owns the map: Android Auto can show it full screen, or shrink it into the side card while you use
+another app. Every other kind of app (music, messaging, and 7x Lyrics) gets the main panel, with
+the navigation card beside it on wide screens. Android Auto decides this from the app's category,
+and apps can't ask for more space.
+
+7x Lyrics could only get the navigation treatment by declaring itself a navigation app, which it
+doesn't do on purpose:
+
+- The legacy projection app type that real cars allow for sideloaded apps (see above) has no
+  navigation category. The Car App Library's navigation category exists, but real cars hide
+  sideloaded Car App Library apps.
+- Android Auto keeps one active navigation app. As a navigation app, 7x Lyrics would compete with
+  Waze or Google Maps instead of sitting next to them.
+
+So on wide screens you get both at once: lyrics in the big panel, your map beside it. On narrower
+screens (about 1024 pixels wide or less) Android Auto shows one app at a time, so 7x Lyrics fills
+the screen.
 
 ## Build
 
@@ -113,6 +170,9 @@ Test without a car using Google's Desktop Head Unit at the car's resolution:
 adb forward tcp:5277 tcp:5277
 ~/Library/Android/sdk/extras/google/auto/desktop-head-unit -c tools/dhu/car_800x480.ini
 ```
+
+Other screen shapes are in `tools/dhu/`: `car_1280x720.ini`, `car_1280x500.ini`,
+`car_1920x720.ini` (wide, like the Corolla) and `car_1920x1080.ini`.
 
 The DHU allows sideloaded apps that real cars hide, so always confirm in the car.
 

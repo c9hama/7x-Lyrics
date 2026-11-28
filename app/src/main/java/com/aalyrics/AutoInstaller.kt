@@ -16,16 +16,23 @@ object AutoInstaller {
     private const val PLAY_STORE = "com.android.vending"
 
     fun reinstallForAndroidAuto(activity: Activity) {
-        // Android asks once to allow this app to install apps.
-        if (!activity.packageManager.canRequestPackageInstalls()) {
-            activity.startActivity(
-                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${activity.packageName}"))
-            )
-            return
-        }
+        if (!canInstall(activity)) return
         // Our own installed APK, copied somewhere the installer can read via a content URI.
         val apk = File(activity.cacheDir, "updates/self.apk").apply { parentFile?.mkdirs() }
         File(activity.applicationInfo.sourceDir).copyTo(apk, overwrite = true)
+        install(activity, apk)
+    }
+
+    /** Android asks once to allow this app to install apps; false (and opens that screen) until it's allowed. */
+    fun canInstall(activity: Activity): Boolean {
+        if (activity.packageManager.canRequestPackageInstalls()) return true
+        activity.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${activity.packageName}")))
+        return false
+    }
+
+    /** Installs [apk] (in the app cache) the same way, so an update also keeps the car showing the app. */
+    fun install(activity: Activity, apk: File) {
+        if (!canInstall(activity)) return
         val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.files", apk)
 
         @Suppress("DEPRECATION") // still the only way to pass the installer package name

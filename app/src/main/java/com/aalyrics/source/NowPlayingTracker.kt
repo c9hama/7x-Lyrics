@@ -9,6 +9,7 @@ import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import androidx.annotation.MainThread
 import androidx.core.app.NotificationManagerCompat
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -61,6 +62,8 @@ object NowPlayingTracker {
         val metadata: MediaMetadata? = null,
         val playback: PlaybackState? = null,
         val queue: List<QueueTrack> = emptyList(),
+        /** The player is fetching the song (or waiting for internet), though it may report paused. */
+        val loading: Boolean = false,
     )
 
     /** Picked first when several apps have a session. Add your player's package here. */
@@ -78,6 +81,60 @@ object NowPlayingTracker {
     private var ownPackage = ""
     private val watched = mutableMapOf<String, Pair<MediaController, MediaController.Callback>>()
     private val sessionsListener = MediaSessionManager.OnActiveSessionsChangedListener { watch(it.orEmpty()) }
+
+    // ---- Loading detection ----
+    // YouTube Music reports PAUSED (not BUFFERING) while it fetches a song: right after a skip,
+    // and for as long as the internet is down. So "paused straight after the song changed while
+    // it was playing" counts as loading, until it plays, the user pauses, or a timeout passes.
+    private var lastItemKey: String? = null
+    private var wasPlaying = false
+    private var loadingSince = 0L
+    private var pauseRequestedAt = 0L
+    private var skipRequestedAt = 0L
+    private val loadingTimeout = Runnable { reselect() }
+    private const val LOADING_TIMEOUT_MS = 30_000L
+    private const val USER_ACTION_WINDOW_MS = 3_000L
+
+    /** The user pressed pause in 7x Lyrics: a pause, not loading. */
+    @MainThread
+    fun notePauseRequested() {
+        pauseRequestedAt = SystemClock.elapsedRealtime()
+        loadingSince = 0L
+        wasPlaying = false
+        reselect()
+    }
+
+    /** The user pressed next/previous in 7x Lyrics: the next song is expected to load and play. */
+    @MainThread
+    fun noteSkipRequested() {
+        skipRequestedAt = SystemClock.elapsedRealtime()
+    }
+
+    private fun computeLoading(c: MediaController?): Boolean {
+        val pb = c?.playbackState
+        val now = SystemClock.elapsedRealtime()
+        val itemKey = c?.let { "${it.packageName}#${pb?.activeQueueItemId}#${it.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE)}" }
+        val changed = itemKey != lastItemKey
+        lastItemKey = itemKey
+        val expectsPlay = wasPlaying || now - skipRequestedAt < USER_ACTION_WINDOW_MS
+        val userPaused = now - pauseRequestedAt < USER_ACTION_WINDOW_MS
+        var loading = when {
+            pb == null || pb.state == PlaybackState.STATE_PLAYING -> false
+            pb.isLoading -> true
+            pb.state != PlaybackState.STATE_PAUSED || userPaused -> false
+            loadingSince != 0L -> true
+            else -> expectsPlay && (changed || !Connectivity.online.value)
+        }
+        if (loading && loadingSince == 0L) loadingSince = now
+        main.removeCallbacks(loadingTimeout)
+        if (loading && !pb.isLoading) {
+            val left = LOADING_TIMEOUT_MS - (now - loadingSince)
+            if (left <= 0) loading = false else main.postDelayed(loadingTimeout, left + 50)
+        }
+        if (!loading) loadingSince = 0L
+        wasPlaying = pb?.state == PlaybackState.STATE_PLAYING || loading
+        return loading
+    }
 
     fun hasNotificationAccess(context: Context): Boolean =
         NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
@@ -135,7 +192,7 @@ object NowPlayingTracker {
         val all = watched.values.map { it.first }
         fun rank(c: MediaController) = PREFERRED_PACKAGES.indexOf(c.packageName).let { if (it < 0) Int.MAX_VALUE else it }
         val selectedPkg = _state.value.controller?.packageName
-        val playing = all.filter { it.playbackState?.state == PlaybackState.STATE_PLAYING }
+        val playing = all.filter { it.playbackState.wantsToPlay }
         val chosen = playing.minByOrNull(::rank)
             ?: all.firstOrNull { it.packageName == selectedPkg }
             ?: all.minByOrNull(::rank)
@@ -144,6 +201,7 @@ object NowPlayingTracker {
             controller = chosen,
             metadata = chosen?.metadata,
             playback = chosen?.playbackState,
+            loading = computeLoading(chosen),
             queue = chosen?.queue.orEmpty().mapNotNull { item ->
                 val d = item.description
                 val title = d.title?.toString()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null

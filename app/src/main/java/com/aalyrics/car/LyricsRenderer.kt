@@ -38,6 +38,7 @@ import com.aalyrics.LyricsEngine
 import com.aalyrics.R
 import com.aalyrics.lyrics.Lyrics
 import com.aalyrics.lyrics.SweepEstimate
+import com.aalyrics.source.Connectivity
 import com.aalyrics.source.NowPlayingTracker
 import java.util.concurrent.Executors
 import kotlin.math.PI
@@ -59,7 +60,7 @@ import kotlin.math.sin
  *        ⏮   ( ▶ )   ⏭
  */
 class LyricsRenderer(context: Context) : SurfaceCallback {
-    enum class Control { PREVIOUS, PLAY_PAUSE, NEXT, LIKE, DISLIKE, SHUFFLE, REPEAT, EARLIER, LATER, RESET, DONE, ADJUST, DISMISS }
+    enum class Control { PREVIOUS, PLAY_PAUSE, NEXT, LIKE, DISLIKE, SHUFFLE, REPEAT, EARLIER, LATER, RESET, DONE, ADJUST, DISMISS, VIDEO }
 
     /** Called when one of the footer buttons is tapped. */
     var onControl: ((Control) -> Unit)? = null
@@ -108,6 +109,10 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
 
     private val res = context.resources
     private val prefs = context.getSharedPreferences("lyrics_view", Context.MODE_PRIVATE)
+
+    init {
+        Connectivity.start(context)
+    }
     private var textScale = prefs.getFloat(KEY_TEXT_SCALE, 1f)
     /** Size and background are also set from the phone app (the legacy car screen has no buttons). */
     private val prefsListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { p, key ->
@@ -152,6 +157,7 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
     private var rows: List<String> = emptyList()
     private var currentRow = -1
     private var playback: PlaybackState? = null
+    private var loading = false
     private var durationMs = 0L
 
     // Artwork
@@ -203,6 +209,11 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
     private val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; typeface = bold }
     private val artistPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
     private val timePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+    private val spinnerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val spinnerArc = RectF()
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { isDither = true }
     private val scrimPaint = Paint().apply { isDither = true }
@@ -395,6 +406,8 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
             likeOverride = null // the player has answered (or moved on)
         }
         playback = source.playback
+        if (source.loading != loading) needsFullFrame = true
+        loading = source.loading
         liked = NowPlayingTracker.isLiked(source.playback)
         disliked = NowPlayingTracker.isDisliked(source.playback)
         shuffleOn = NowPlayingTracker.isShuffleOn(source.playback)
@@ -703,6 +716,11 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
                 // While playing, the progress wave (and background drift) keep moving.
                 val moving = waveRect != null || sweepRect != null
                 if (playing) requestFrameDelayed(if (moving) WAVE_FRAME_MS else DRIFT_FULL_FRAME_MS)
+                else if (loading) {
+                    // Spinner and "Waiting for internet" label: full frames, slowly if motion is reduced.
+                    needsFullFrame = true
+                    requestFrameDelayed(if (reduceMotion) LOADING_STATIC_FRAME_MS else LOADING_FRAME_MS)
+                }
             }
         }
     }
@@ -907,6 +925,16 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
             artistPaint.alpha = 185
             canvas.drawText(a, x, y, artistPaint)
         }
+        val btn = 36 * u
+        val bx = x + textWidth + gap + btn / 2
+        val by = top + blockHeight / 2
+        fillPaint.shader = null
+        fillPaint.color = Color.WHITE
+        fillPaint.alpha = if (pressed == Control.VIDEO && pressAmount > 0f) 95 else 42
+        canvas.drawCircle(bx, by, btn / 2, fillPaint)
+        drawVideoMark(canvas, bx, by, btn * 0.5f, u)
+        val half = max(btn / 2, 24 * u)
+        controlBounds[Control.VIDEO] = RectF(bx - half, by - half, bx + half, by + half)
         return top + blockHeight + 4 * u
     }
 
@@ -1016,15 +1044,24 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
     /** Stacked layout (split screen): progress bar and centred transport controls. */
     private fun drawFooter(canvas: Canvas, area: Rect, u: Float, dt: Float, compact: Boolean = false): Footer {
         // Compact: the wide layout's row under the lyrics, a little smaller and closer to the edge.
-        val playSize = (if (compact) 46 else 56) * u
-        val side = (if (compact) 40 else 46) * u
-        val spacing = (if (compact) 26 else 34) * u
+        var playSize = (if (compact) 46 else 56) * u
+        var side = (if (compact) 40 else 46) * u
+        var spacing = (if (compact) 26 else 34) * u
+        // Shrink the whole row (down to 72%) before any button has to be left out: in narrow,
+        // tall panels (split screen next to a map) the height-scaled buttons are too wide otherwise.
+        val pairs = (if (shuffleOn != null || repeatMode != null) 1 else 0) +
+            (if (liked != null || disliked != null || likeOverride != null) 1 else 0)
+        val need = playSize * PILL_ASPECT / 2 + spacing + side + pairs * EXTRA_PAIR_DP * u + 8 * u
+        val fit = (area.width() / 2f / (need * 1.06f)).coerceIn(0.72f, 1f) // a little slack for rounding
+        playSize *= fit
+        side *= fit
+        spacing *= fit
         val cx = area.exactCenterX()
         val cy = area.bottom - (if (compact) 10 else 16) * u - playSize / 2
         if (pressAmount > 0f) pressAmount = max(0f, pressAmount - dt / PRESS_SEC)
         val waving = advanceWave(dt)
         drawTransport(canvas, cx, cy, u, playSize, sideSize = side, spacing = spacing)
-        drawExtras(canvas, area, cx, cy, u, transportHalf = playSize * PILL_ASPECT / 2 + spacing + side)
+        drawExtras(canvas, area, cx, cy, u, transportHalf = playSize * PILL_ASPECT / 2 + spacing + side, fit = fit)
 
         var footerTop = cy - playSize / 2 - 10 * u
         if (durationMs > 0) {
@@ -1034,6 +1071,14 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
             val barWidth = if (compact) min(area.width() * 0.78f, 460 * u) else min(area.width() * 0.7f, 620 * u)
             drawProgress(canvas, cx - barWidth / 2, cx + barWidth / 2, barY, timeBaseline, u)
             footerTop = barY - 20 * u
+        } else if (loading) {
+            // Length not known yet (YouTube Music sends it once the song loads): just say why it waits.
+            timePaint.textSize = TIME_DP * u
+            timePaint.alpha = 210
+            val baseline = cy - playSize / 2 - (if (compact) 6 else 10) * u
+            val text = loadingText()
+            canvas.drawText(text, cx - timePaint.measureText(text) / 2, baseline, timePaint)
+            footerTop = baseline + timePaint.ascent() - 10 * u
         }
         return Footer(footerTop, pressAmount > 0f || waving)
     }
@@ -1047,11 +1092,14 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
         val titleH = titlePaint.descent() - titlePaint.ascent()
         val artistH = if (artist.isEmpty()) 0f else artistPaint.descent() - artistPaint.ascent()
         val textGap = 14 * u
-        var art = min(innerW, panel.height() - 2 * pad - titleH - artistH - textGap)
+        val videoH = 34 * u
+        val videoGap = 12 * u
+        val videoBlock = if (title.isEmpty()) 0f else videoGap + videoH
+        var art = min(innerW, panel.height() - 2 * pad - titleH - artistH - textGap - videoBlock)
         if (thumbShader == null || art < 72 * u) art = 0f
         val colW = if (art > 0f) art else innerW
         val colL = panel.exactCenterX() - colW / 2
-        var y = panel.top + (panel.height() - (titleH + artistH + if (art > 0f) art + textGap else 0f)) / 2
+        var y = panel.top + (panel.height() - (titleH + artistH + videoBlock + if (art > 0f) art + textGap else 0f)) / 2
 
         if (art > 0f) {
             val shader = thumbShader!!
@@ -1071,6 +1119,41 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
             artistPaint.alpha = 200
             canvas.drawText(TextUtils.ellipsize(artist, artistPaint, colW, TextUtils.TruncateAt.END).toString(), colL, y + titleH - artistPaint.ascent(), artistPaint)
         }
+        if (videoBlock > 0f) {
+            val top = y + titleH + artistH + videoGap
+            pillPaint.textSize = 14 * u
+            val label = res.getString(R.string.watch_video)
+            val w = min(colW, pillPaint.measureText(label) + videoH * 1.6f)
+            drawVideoPill(canvas, RectF(colL, top, colL + w, top + videoH), label, u)
+        }
+    }
+
+    /**
+     * A small video screen (rounded outline with a play mark inside), so the video button can't be
+     * mistaken for the music's play/pause.
+     */
+    private fun drawVideoMark(canvas: Canvas, cx: Float, cy: Float, width: Float, u: Float) {
+        val h = width * 0.72f
+        strokePaint.color = Color.WHITE
+        strokePaint.alpha = 255
+        strokePaint.strokeWidth = 2f * u
+        canvas.drawRoundRect(cx - width / 2, cy - h / 2, cx + width / 2, cy + h / 2, h * 0.28f, h * 0.28f, strokePaint)
+        drawSymbol(canvas, Symbols.play, cx + width * 0.03f, cy, h * 0.62f, Color.WHITE)
+    }
+
+    /** "Watch video" pill: a play mark and a label; opens a YouTube search for this song. */
+    private fun drawVideoPill(canvas: Canvas, rect: RectF, label: String, u: Float) {
+        drawPill(canvas, rect, "", Control.VIDEO, filled = false)
+        val mark = rect.height() * 0.5f
+        val mx = rect.left + rect.height() * 0.66f
+        drawVideoMark(canvas, mx, rect.centerY(), mark, u)
+        pillPaint.color = Color.WHITE
+        pillPaint.alpha = 255
+        val baseline = rect.centerY() - (pillPaint.ascent() + pillPaint.descent()) / 2
+        canvas.drawText(label, mx + mark * 0.75f, baseline, pillPaint)
+        // At least 48dp tall to tap, whatever is drawn.
+        val extra = max(0f, (48 * u - rect.height()) / 2)
+        controlBounds[Control.VIDEO] = RectF(rect).apply { inset(-6f, -extra) }
     }
 
     /** Previous / play-pause pill / next, centred at ([cx], [cy]); registers their tap areas. */
@@ -1088,7 +1171,8 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
         fillPaint.shader = null
         fillPaint.color = toneLight
         canvas.drawRoundRect(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2, h / 2, h / 2, fillPaint)
-        drawSymbol(canvas, if (isPlaying) Symbols.pause else Symbols.play, cx, cy, h * 0.56f, toneOnLight)
+        if (loading) drawSpinner(canvas, cx, cy, h * 0.5f, toneOnLight)
+        else drawSymbol(canvas, if (isPlaying) Symbols.pause else Symbols.play, cx, cy, h * 0.56f, toneOnLight)
         drawSymbol(canvas, Symbols.skipPrevious, prevX, cy, sideSize * 0.8f * pressScale(Control.PREVIOUS), Color.WHITE, 235)
         drawSymbol(canvas, Symbols.skipNext, nextX, cy, sideSize * 0.8f * pressScale(Control.NEXT), Color.WHITE, 235)
 
@@ -1104,9 +1188,9 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
      *   dislike  shuffle  |  ⏮  ( ▶ )  ⏭  |  repeat  like
      * Only the ones the player offers are shown; on narrow screens the outer pair goes first.
      */
-    private fun drawExtras(canvas: Canvas, area: Rect, cx: Float, cy: Float, u: Float, transportHalf: Float) {
-        val slot = 44 * u
-        val gap = 10 * u
+    private fun drawExtras(canvas: Canvas, area: Rect, cx: Float, cy: Float, u: Float, transportHalf: Float, fit: Float = 1f) {
+        val slot = 44 * u * fit
+        val gap = 10 * u * fit
         val room = min(cx - area.left, area.right - cx) - transportHalf - 8 * u
         val inner = listOfNotNull(Control.SHUFFLE.takeIf { shuffleOn != null }, Control.REPEAT.takeIf { repeatMode != null })
         val outer = listOfNotNull(Control.DISLIKE.takeIf { disliked != null }, Control.LIKE.takeIf { liked != null })
@@ -1205,7 +1289,7 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
         timePaint.alpha = 210
         val elapsed = formatTime(positionNow())
         val total = formatTime(durationMs)
-        val startText = elapsed
+        val startText = if (loading) loadingText() else elapsed
         val endText = total
         canvas.drawText(startText, left, timeBaseline, timePaint)
         canvas.drawText(endText, right - timePaint.measureText(endText), timeBaseline, timePaint)
@@ -1226,6 +1310,19 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
         waveAmount += (target - waveAmount) * (1f - exp(-step * 6f))
         if (abs(target - waveAmount) < 0.01f) waveAmount = target
         return waveAmount != target
+    }
+
+    private fun loadingText() = if (Connectivity.online.value) "Loading…" else "Waiting for internet…"
+
+    /** Material-style loading ring centred at ([cx], [cy]): a rotating arc that grows and shrinks. */
+    private fun drawSpinner(canvas: Canvas, cx: Float, cy: Float, size: Float, color: Int) {
+        val t = if (reduceMotion) 0f else (SystemClock.uptimeMillis() % 60_000L) / 1000f
+        val r = size / 2f
+        spinnerPaint.color = color
+        spinnerPaint.strokeWidth = size * 0.16f
+        spinnerArc.set(cx - r, cy - r, cx + r, cy + r)
+        val sweep = 160f + 110f * sin(t * 2f * PI.toFloat() / 1.6f)
+        canvas.drawArc(spinnerArc, (t * 300f) % 360f, sweep, false, spinnerPaint)
     }
 
     /** Draws a 960-unit Material Symbols path centred at ([cx], [cy]), [size] px square. */
@@ -1542,6 +1639,10 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
         const val DRIFT_FULL_FRAME_MS = 125L
         /** The progress wave needs a steadier rate than the background drift to look smooth. */
         const val WAVE_FRAME_MS = 33L
+        /** Width one shuffle/repeat or dislike/like pair adds to each side of the row (slot + gap). */
+        const val EXTRA_PAIR_DP = 54f
+        const val LOADING_FRAME_MS = 33L
+        const val LOADING_STATIC_FRAME_MS = 1_000L
         const val WAVE_AMPLITUDE_DP = 4f
         const val WAVE_LENGTH_DP = 40f
         /** Wave crests travel at this many wavelengths per second while playing. */

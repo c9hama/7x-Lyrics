@@ -4,6 +4,7 @@ import android.content.Intent
 import android.media.session.PlaybackState
 import androidx.car.app.AppManager
 import androidx.car.app.CarAppService
+import androidx.car.app.CarToast
 import androidx.car.app.Screen
 import androidx.car.app.Session
 import androidx.car.app.navigation.NavigationManager
@@ -15,7 +16,9 @@ import androidx.lifecycle.lifecycleScope
 import com.aalyrics.AppSettings
 import com.aalyrics.CrashLog
 import com.aalyrics.LyricsEngine
+import com.aalyrics.R
 import com.aalyrics.source.NowPlayingTracker
+import com.aalyrics.source.wantsToPlay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
@@ -45,11 +48,11 @@ private class LyricsSession : Session() {
         )
         renderer.onControl = { control ->
             val controls = NowPlayingTracker.state.value.controller?.transportControls
-            val playing = NowPlayingTracker.state.value.playback?.state == PlaybackState.STATE_PLAYING
+            val playing = NowPlayingTracker.state.value.let { it.playback.wantsToPlay || it.loading }
             when (control) {
-                LyricsRenderer.Control.PREVIOUS -> controls?.skipToPrevious()
-                LyricsRenderer.Control.PLAY_PAUSE -> if (playing) controls?.pause() else controls?.play()
-                LyricsRenderer.Control.NEXT -> controls?.skipToNext()
+                LyricsRenderer.Control.PREVIOUS -> { NowPlayingTracker.noteSkipRequested(); controls?.skipToPrevious() }
+                LyricsRenderer.Control.PLAY_PAUSE -> if (playing) { NowPlayingTracker.notePauseRequested(); controls?.pause() } else controls?.play()
+                LyricsRenderer.Control.NEXT -> { NowPlayingTracker.noteSkipRequested(); controls?.skipToNext() }
                 LyricsRenderer.Control.LIKE -> NowPlayingTracker.press(NowPlayingTracker.Toggle.LIKE)
                 LyricsRenderer.Control.DISLIKE -> NowPlayingTracker.press(NowPlayingTracker.Toggle.DISLIKE)
                 LyricsRenderer.Control.SHUFFLE -> NowPlayingTracker.press(NowPlayingTracker.Toggle.SHUFFLE)
@@ -58,6 +61,8 @@ private class LyricsSession : Session() {
                 LyricsRenderer.Control.LATER -> LyricsEngine.nudge(-LyricsEngine.SYNC_STEP_MS)
                 LyricsRenderer.Control.RESET -> LyricsEngine.resetOffset()
                 LyricsRenderer.Control.DISMISS -> LyricsEngine.dismissTimingWarning()
+                LyricsRenderer.Control.VIDEO ->
+                    CarToast.makeText(carContext, R.string.video_needs_full_app, CarToast.LENGTH_LONG).show()
                 // Handled inside the renderer (show/hide the sync controls).
                 LyricsRenderer.Control.ADJUST, LyricsRenderer.Control.DONE -> Unit
             }

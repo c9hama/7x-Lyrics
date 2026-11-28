@@ -2,12 +2,20 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="androidx.car.app.NAVIGATION_TEMPLATES" />
     <uses-permission android:name="androidx.car.app.ACCESS_SURFACE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>
 
     <application
         android:allowBackup="false"
@@ -53,6 +61,27 @@
             </intent-filter>
         </service>
 
+        <!-- 7x Browser: a second icon in the car's app grid from the same install. -->
+        <service
+            android:name=".car.browser.BrowserCarService"
+            android:exported="true"
+            android:icon="@drawable/ic_browser"
+            android:label="@string/browser_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="com.google.android.gms.car.category.CATEGORY_PROJECTION" />
+                <category android:name="com.google.android.gms.car.category.CATEGORY_PROJECTION_OEM" />
+            </intent-filter>
+        </service>
+        <receiver
+            android:name=".car.browser.BrowserInputReceiver"
+            android:exported="false" />
+        <!-- Voice search in 7x Browser uses the system speech recognizer. -->
+        <!-- Daily check for a newer release on GitHub. -->
+        <service
+            android:name=".update.UpdateJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
         <!-- Keeps the app from being frozen while the car shows Lyrics View. -->
         <service
             android:name=".car.CarKeepAliveService"

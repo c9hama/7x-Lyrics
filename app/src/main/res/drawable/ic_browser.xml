@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 7x Browser: the 7X amber tile with a navy globe and the 7X mark (sister icon of 7x Lyrics). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#F5A524" android:pathData="M24,0h60a24,24 0 0 1 24,24v60a24,24 0 0 1 -24,24h-60a24,24 0 0 1 -24,-24v-60a24,24 0 0 1 24,-24z" />
+    <!-- globe -->
+    <path android:strokeColor="#FF14213D" android:strokeWidth="5" android:fillColor="#00000000"
+        android:pathData="M48,20a26,26 0 1 1 0,52a26,26 0 1 1 0,-52z" />
+    <path android:strokeColor="#FF14213D" android:strokeWidth="4" android:fillColor="#00000000"
+        android:pathData="M48,20c-9,7 -12,17 -12,26s3,19 12,26c9,-7 12,-17 12,-26s-3,-19 -12,-26z" />
+    <path android:strokeColor="#5914213D" android:strokeWidth="3.5" android:strokeLineCap="round"
+        android:pathData="M24,38h48M24,54h48" />
+    <!-- "7X" mark, bottom right -->
+    <path android:strokeColor="#FF14213D" android:strokeWidth="4.5" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M64,74h11l-7,15" />
+    <path android:strokeColor="#FF14213D" android:strokeWidth="4.5" android:strokeLineCap="round"
+        android:pathData="M80,74l10,15M90,74l-10,15" />
+</vector>
