@@ -1,0 +1,1 @@
+Loading spinner instead of "paused" while songs load or the internet is down. Watch video on the car screen (ad-free when possible). 7x Browser: a second car app with keyboard, voice and phone typing. In-app update check with one-tap install. All controls fit on wide split screens.

@@ -8,7 +8,11 @@
 <li>Lyrics from your own synced files, YouTube Music, LRCLIB and LyricsTranslate</li>
 <li>Next 5 songs downloaded ahead for tunnels and dead zones</li>
 <li>Tap-to-sync editor for songs nobody has synced, plus per-song timing nudge</li>
-<li>♪ during intros and instrumental breaks</li>
+<li>♪ during intros and instrumental breaks; a loading spinner when a song is still loading or the internet drops</li>
+<li>Works next to your map on wide car screens</li>
+<li><b>Watch video</b> (experimental): the song's video on the car screen, ad-free when possible</li>
+<li><b>7x Browser</b> (experimental): a second car app with a web browser, car keyboard (English, Arabic, Kurdish), voice search and typing from the phone</li>
+<li>Checks for updates and installs them in one tap</li>
 </ul>
-<p>Needs notification access (to see what YouTube Music is playing) and Android Auto "Unknown sources" enabled. After installing or updating, open the app and tap <b>Install for Android Auto</b> so your car shows it.</p>
+<p>Needs notification access (to see what YouTube Music is playing) and Android Auto "Unknown sources" enabled. After installing by hand, open the app and tap <b>Install for Android Auto</b> so your car shows it; updates from inside the app do this for you.</p>
 <p>Not affiliated with Google or YouTube.</p>

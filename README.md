@@ -32,8 +32,9 @@ cover, and the whole thing scrolls in time with the song. Touch a line to jump t
 ## Features
 
 ### Made for the car screen
-- **Lyrics first.** On wide screens the lyrics take the left 70% at full height; the album art,
-  title and artist sit in the right 30%.
+- **Lyrics first.** The lyrics take the left 70% at full height; the album art, title and artist
+  sit in the right 30%. On wide screens Android Auto puts 7x Lyrics next to your map
+  ([why](#wide-screens-lyrics-next-to-your-map)), and the layout adapts to the panel it gets.
 - **Smooth, readable scrolling.** The current line is large and bright, neighbours shrink and
   fade, and lines ease into place instead of jumping.
 - **Colours from every cover.** The play button, progress wave and lyric tint pick up the album's
@@ -72,7 +73,28 @@ The next 5 songs in your queue are fetched ahead, so lyrics keep working in tunn
 
 ![Timing warning](docs/screenshots/timing-adjust.png)
 
+### Watch the video (experimental)
+A **Watch video** button next to the song opens a YouTube search for it on the car screen.
+It tries an ad-free [Invidious](https://invidious.io) server first and falls back to YouTube, where
+ads are muted and skipped automatically. The music pauses while you watch and resumes when you tap
+**Back to lyrics**.
+
+### 7x Browser (experimental)
+The same install adds a second app to your Android Auto screen: **7x Browser**, a full web browser
+for the car.
+- Home page with shortcuts (YouTube ad-free when possible, Google, Wikipedia) and your recent sites.
+- Ad and tracker domains blocked on every site.
+- Three ways to type, since the phone's keyboard can't appear on the car screen:
+  - **Car keyboard** with English, Arabic and Kurdish layouts. It also types into text boxes on
+    web pages, such as YouTube's search box.
+  - **Voice search** through the car's microphone (allow the microphone on the phone the first time).
+  - **Type on your phone**: a notification with a reply box; what you send opens on the car.
+
 ### Little things
+- **Loading, not paused.** While a song loads, or the internet drops, the play button spins and shows
+  *Loading…* or *Waiting for internet…* (YouTube Music itself only reports "paused").
+- **Updates inside the app.** A daily check for new releases, a phone notification, and one-tap
+  update (see [Install](#install)).
 - ♪ during intros and instrumental breaks, detected automatically when the lyrics don't mark them.
 - Optional **karaoke highlight** that sweeps across the current line.
 - Lyrics size and moving/still background, set from the phone app.
@@ -86,9 +108,10 @@ The next 5 songs in your queue are fetched ahead, so lyrics keep working in tunn
    (or add the repo to [Obtainium](https://github.com/ImranR98/Obtainium) for automatic updates).
 2. Open **7x Lyrics** and tap **Grant notification access** (used only to see what YouTube Music is playing).
 3. **Important:** scroll down and tap **Install for Android Auto**, then **Update**.
-   Repeat this after every install or update, otherwise your car hides the app.
+   Do this after every manual install, otherwise your car hides the app. (Updates from inside the
+   app do it for you.)
 4. Android Auto settings → tap **Version** about 10 times → ⋮ → **Developer settings** → turn on **Unknown sources**.
-5. Reconnect to the car and open **7x Lyrics** from the app grid.
+5. Reconnect to the car and open **7x Lyrics** (or **7x Browser**) from the app grid.
 
 From version 0.0.7 on, the app checks GitHub for new releases (once a day, and from **Check now**
 in the phone app) and notifies you. **Update** downloads the new version and installs it the same
@@ -184,7 +207,9 @@ The DHU allows sideloaded apps that real cars hide, so always confirm in the car
 | `lyrics/` | Sources (YouTube Music, LRCLIB, LyricsTranslate), matching, LRC parsing, caching, break detection |
 | `LyricsEngine.kt` | Picks the current line, per-song timing, download-ahead |
 | `car/LyricsRenderer.kt` | Draws the whole car screen |
-| `car/legacy/` | Legacy Android Auto entry point used in real cars |
+| `car/legacy/` | Legacy Android Auto entry point used in real cars; Watch video (`AdFreeVideo.kt`: Invidious, ad skipper) |
+| `car/browser/` | 7x Browser: car screen, keyboard, phone typing |
+| `update/` | Release check, notification and one-tap update |
 | `SyncEditorActivity.kt` | Tap-to-sync editor |
 | `car/DemoMode.kt` | Debug-only demo songs for screenshots |
 
