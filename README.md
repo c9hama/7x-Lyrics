@@ -15,8 +15,8 @@
   <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/c9hama/7x-Lyrics"><b>Get updates with Obtainium</b></a>
 </p>
 
-**Full-screen, time-synced lyrics for YouTube Music on your Android Auto car screen.**
-See lyrics in your car while you drive: an Android Auto lyrics app that follows YouTube Music,
+**Full-screen, time-synced lyrics for YouTube Music and Spotify on your Android Auto car screen.**
+See lyrics in your car while you drive: an Android Auto lyrics app that follows YouTube Music or Spotify,
 with karaoke-style highlighting and Arabic and Kurdish (right-to-left) support.
 
 The line being sung is big and bright, the lines around it fade into the colours of the album
@@ -38,10 +38,16 @@ cover, and the whole thing scrolls in time with the song. Touch a line to jump t
 - **Smooth, readable scrolling.** The current line is large and bright, neighbours shrink and
   fade, and lines ease into place instead of jumping.
 - **Colours from every cover.** The play button, progress wave and lyric tint pick up the album's
-  main colour, behind a soft blurred (optionally slowly drifting) copy of the cover.
-- **YouTube Music-style controls.** Dislike, shuffle, previous, play/pause, next, repeat
-  (off / all / one) and like. They press YouTube Music's own buttons, so likes and modes are
+  main colour, behind a soft blurred (optionally slowly drifting) copy of the cover, drawn in
+  full 32-bit colour so the dark background stays smooth instead of breaking into tinted patches.
+- **The player's own controls.** Dislike, shuffle, previous, play/pause, next, repeat
+  (off / all / one) and like. They press the player's own buttons, so likes and modes are
   saved there.
+- **Spotify too (new).** 7x Lyrics follows whichever of the two is playing and adapts: Spotify
+  gets a heart for like and no dislike, and a small label shows which app is being followed.
+  Lyrics come from the same sources as below, looked up by title, artist and length, not from
+  Spotify itself. Adverts and podcast episodes are skipped. Tested with Spotify Premium on the
+  head unit emulator; Spotify Free and podcasts are untested.
 - **Wavy progress bar** like YouTube Music's; tap anywhere on it to seek.
 
 ### Touch the lyrics
@@ -112,7 +118,10 @@ for the car.
 - **Loading, not paused.** While a song loads, or the internet drops, the play button spins and shows
   *Loading…* or *Waiting for internet…* (YouTube Music itself only reports "paused").
 - **Updates inside the app.** A daily check for new releases, a phone notification, and one-tap
-  update (see [Install](#install)).
+  update (see [Install](#install)). The check is set up again after a phone restart and whenever
+  a car connects, so it also works if you never open the phone app.
+- **Light on the phone.** About a third less CPU than 0.0.9 while a song plays, with the slowest
+  frames about six times faster ([measurements](docs/performance.md)).
 - ♪ during intros and instrumental breaks, detected automatically when the lyrics don't mark them.
 - Optional **karaoke highlight** that sweeps across the current line.
 - Lyrics size and moving/still background, set from the phone app.
@@ -124,7 +133,7 @@ for the car.
 
 1. **Download** the latest APK from [Releases](../../releases) and install it on your phone
    (or add the repo to [Obtainium](https://github.com/ImranR98/Obtainium) for automatic updates).
-2. Open **7x Lyrics** and tap **Grant notification access** (used only to see what YouTube Music is playing).
+2. Open **7x Lyrics** and tap **Grant notification access** (used only to see what YouTube Music or Spotify is playing).
 3. **Important:** scroll down and tap **Install for Android Auto**, then **Update**.
    Do this after every manual install, otherwise your car hides the app. (Updates from inside the
    app do it for you.)
@@ -178,7 +187,7 @@ Samsung that **Auto Blocker** is off.
 
 ## How it works
 
-- **Now playing:** reads YouTube Music's media session (title, artist, position, controls)
+- **Now playing:** reads the playing app's media session (YouTube Music or Spotify: title, artist, position, controls)
   through notification access.
 - **Car screen:** real cars hide sideloaded Car App Library apps, so the car screen runs as a legacy
   Android Auto projection app using the unreleased Android Auto SDK (the same approach as
@@ -257,6 +266,9 @@ Other screen shapes are in `tools/dhu/`: `car_1280x720.ini`, `car_1280x500.ini`,
 
 The DHU allows sideloaded apps that real cars hide, so always confirm in the car.
 
+Measure drawing and lookup speed with `tools/bench.sh` (debug build, head unit closed); the method
+and current numbers are in [docs/performance.md](docs/performance.md).
+
 ### Code map
 
 | Path | What |
@@ -287,6 +299,6 @@ Bug reports, missing-lyrics reports and ideas are welcome in [Issues](../../issu
 
 Made by **[7X Devs](https://7xdevs.com)** · support@7xdevs.com
 
-Not affiliated with Google, YouTube or any lyrics provider. YouTube Music
+Not affiliated with Google, YouTube, Spotify or any lyrics provider. YouTube Music
 lyrics come from an unofficial API and the Android Auto SDK is unreleased, so updates on their
 side can break either.

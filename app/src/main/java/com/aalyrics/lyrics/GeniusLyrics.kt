@@ -39,6 +39,7 @@ class GeniusLyrics {
     }
 
     private fun get(url: String): String? {
+        LookupStats.requests.incrementAndGet()
         val conn = URL(url).openConnection() as HttpURLConnection
         conn.connectTimeout = 8_000
         conn.readTimeout = 10_000

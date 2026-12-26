@@ -1,0 +1,5 @@
+Spotify support: lyrics, controls, a heart for like, shuffle and repeat. The app follows whichever of YouTube Music or Spotify is playing.
+Background in full 32-bit colour: no more tinted patches.
+About a third less CPU; much smoother frames.
+Lyrics appear faster after a song change.
+Update check also works after a phone restart and when a car connects.

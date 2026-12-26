@@ -57,6 +57,7 @@ class LrcLibClient(private val baseUrl: String = "https://lrclib.net") {
             artistName?.takeIf { it.isNotBlank() }?.let { add("artist_name" to it) }
         }
         val qs = params.joinToString("&") { (k, v) -> "$k=${URLEncoder.encode(v, "UTF-8")}" }
+        LookupStats.requests.incrementAndGet()
         val conn = URL("$baseUrl/api/search?$qs").openConnection() as HttpURLConnection
         conn.connectTimeout = 8_000
         conn.readTimeout = 8_000
@@ -83,6 +84,7 @@ class LrcLibClient(private val baseUrl: String = "https://lrclib.net") {
     fun get(trackName: String, artistName: String, albumName: String, durationSec: Double): LrcLibRecord? {
         val qs = listOf("track_name" to trackName, "artist_name" to artistName, "album_name" to albumName, "duration" to durationSec.toInt().toString())
             .joinToString("&") { (k, v) -> "$k=${URLEncoder.encode(v, "UTF-8")}" }
+        LookupStats.requests.incrementAndGet()
         val conn = URL("$baseUrl/api/get?$qs").openConnection() as HttpURLConnection
         conn.connectTimeout = 8_000
         conn.readTimeout = 8_000
@@ -169,6 +171,6 @@ class LrcLibClient(private val baseUrl: String = "https://lrclib.net") {
             return true
         }
 
-        const val USER_AGENT = "7xLyrics/0.0.9 (Android Auto lyrics app; https://github.com/c9hama/7x-Lyrics)"
+        const val USER_AGENT = "7xLyrics/0.0.10 (Android Auto lyrics app; https://github.com/c9hama/7x-Lyrics)"
     }
 }

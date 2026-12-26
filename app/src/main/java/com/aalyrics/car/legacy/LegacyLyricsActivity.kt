@@ -77,6 +77,9 @@ class LegacyLyricsActivity : CarActivity() {
         // A SurfaceView normally sits behind the window, and the SDK paints its (hidden) app-bar
         // background over the top strip of that window. Draw above the window instead.
         view.setZOrderOnTop(true)
+        // A SurfaceView defaults to 16-bit colour (32 shades of red and blue, 64 of green), which
+        // turns a dark, smooth background into visible steps and tinted patches. Ask for 32-bit.
+        view.holder.setFormat(android.graphics.PixelFormat.RGBX_8888)
         view.holder.addCallback(object : SurfaceHolder.Callback {
             override fun surfaceCreated(holder: SurfaceHolder) = Unit
 

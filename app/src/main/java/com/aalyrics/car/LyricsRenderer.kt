@@ -102,6 +102,7 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
     private var lyricsBounds: RectF? = null
     private var shuffleOn: Boolean? = null
     private var repeatMode: Int? = null
+    private var player = NowPlayingTracker.Player.YOUTUBE_MUSIC
     /** System "Remove animations" is on: keep the background and progress wave still. */
     private val reduceMotion = runCatching {
         android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
@@ -217,6 +218,7 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
     private val linePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; typeface = bold }
     private val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; typeface = bold }
     private val artistPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+    private val playerPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; alpha = 120 }
     private val timePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
     private val spinnerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -243,9 +245,24 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
     private var stillDirty = true
     private val driftMatrix = Matrix()
     private var driftBuffer: Bitmap? = null
-    private var movingCache: Bitmap? = null
-    private var movingCacheCanvas: Canvas? = null
-    private var driftCanvas: Canvas? = null
+    private var driftFront: Bitmap? = null
+    private var driftBack: Bitmap? = null
+    private var driftBusy = false
+    /** The background is composed at 1/this of the screen's resolution (1 = full). The benchmark changes it. */
+    var driftDownscale = DRIFT_DOWNSCALE
+    /** The cross-fade position the newest finished picture was composed at. */
+    private var driftComposedFade = -1f
+    private val driftExecutor = Executors.newSingleThreadExecutor()
+    private val driftStretchPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
+    /** Hides colour steps in the background; the debug preview can turn it off to compare. */
+    var grain = true
+    private val grainPaint = Paint().apply { xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.ADD) }
+    private val grainTile: Bitmap by lazy {
+        val random = java.util.Random(7)
+        // Stored premultiplied, so each pixel adds 0, 1 or 2 to red, green and blue alike.
+        val pixels = IntArray(GRAIN_TILE_PX * GRAIN_TILE_PX) { Color.argb(random.nextInt(2) + random.nextInt(2), 255, 255, 255) }
+        Bitmap.createBitmap(pixels, GRAIN_TILE_PX, GRAIN_TILE_PX, Bitmap.Config.ARGB_8888)
+    }
     private var driftSeconds = 0f
     private var lastDriftNanos = 0L
     private var movingBackground = prefs.getBoolean(KEY_MOVING_BACKGROUND, true)
@@ -390,6 +407,7 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
         main.removeCallbacks(exitSyncMode)
         main.removeCallbacks(endBrowse)
         worker.shutdownNow()
+        driftExecutor.shutdownNow()
         frameHandler.removeCallbacks(frameRunnable)
         frameHandler.removeCallbacks(watchdog)
         watchdogRunning = false
@@ -425,6 +443,9 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
     }
 
     fun update(source: NowPlayingTracker.Source, display: LyricsEngine.Display) {
+        if (FramePerf.enabled) FramePerf.updates++
+        val before = visibleState()
+        val positionBefore = positionNow()
         title = display.track?.title.orEmpty()
         artist = display.track?.artist.orEmpty()
         if (source.playback !== playback) {
@@ -434,10 +455,12 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
         playback = source.playback
         if (source.loading != loading) needsFullFrame = true
         loading = source.loading
-        liked = NowPlayingTracker.isLiked(source.playback)
-        disliked = NowPlayingTracker.isDisliked(source.playback)
-        shuffleOn = NowPlayingTracker.isShuffleOn(source.playback)
-        repeatMode = NowPlayingTracker.repeatMode(source.playback)
+        // Which buttons exist, and what they show, depends on the player (YouTube Music, Spotify, ...).
+        player = source.player
+        liked = source.toggles.liked
+        disliked = source.toggles.disliked
+        shuffleOn = source.toggles.shuffleOn
+        repeatMode = source.toggles.repeatMode
         durationMs = source.metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION)?.takeIf { it > 0 }
             ?: display.track?.durationMs ?: 0L
 
@@ -468,14 +491,23 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
 
         val art = source.metadata?.let {
             it.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: it.getBitmap(MediaMetadata.METADATA_KEY_ART)
+                ?: it.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
         }
         val key = "$title|$artist|${art != null}"
         if (key != artKey) {
             artKey = key
             setArt(art)
         }
-        requestFrame()
+        // Players send updates that change nothing on screen (the same song, playing on). Those
+        // don't need a full redraw; the paced frames already keep the progress bar moving.
+        if (visibleState() != before || abs(positionNow() - positionBefore) > 1_000) requestFrame() else requestFrameDelayed(WAVE_FRAME_MS)
     }
+
+    /** Everything [update] can change that shows on screen, apart from the playing position. */
+    private fun visibleState(): List<Any?> = listOf(
+        title, artist, loading, liked, disliked, likeOverride, shuffleOn, repeatMode, player, durationMs, rows, lineStarts?.contentHashCode(),
+        currentRow, message, offsetMs, effectiveOffsetMs, estimated, sourceLabel, choice, choices, timingWarning, playback?.state, artKey,
+    )
 
     private fun messageFor(display: LyricsEngine.Display): String = when (val s = display.status) {
         LyricsEngine.Status.Idle -> res.getString(R.string.waiting_subtitle)
@@ -650,9 +682,18 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
         }
     }
 
+    /**
+     * How often the moving background is recomposed. Stretching it to the screen is the costly
+     * part and grows with the screen, so large screens (e.g. 1920x720) do it 5 times a second
+     * instead of 8; the drift is slow enough either way.
+     */
+    private fun driftFrameMs(): Long = if (surfaceWidth.toLong() * surfaceHeight > LARGE_SURFACE_PX) DRIFT_LARGE_FRAME_MS else DRIFT_FULL_FRAME_MS
+
     private fun drawFrame(frameNanos: Long) {
         frameScheduled = false
         frameDelayed = false
+        val perfStart = if (FramePerf.enabled) System.nanoTime() else 0L
+        val frameStartUptime = SystemClock.uptimeMillis()
         val s = surface?.takeIf { it.isValid } ?: run {
             Log.w(TAG, "drawFrame without a valid surface (surface=$surface)")
             return
@@ -670,12 +711,19 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
         // the surface keep the rest. Full frames happen on real changes and for the drift (10fps).
         val playing = playback?.state == PlaybackState.STATE_PLAYING
         val driftDue = movingBackground && !reduceMotion && playing && backdrop != null &&
-            frameNanos - lastDriftFrameNanos >= DRIFT_FULL_FRAME_MS * 1_000_000
+            frameNanos - lastDriftFrameNanos >= driftFrameMs() * 1_000_000
         val partialRegion = when {
             waveRect != null && sweepRect != null -> Rect(waveRect).apply { union(sweepRect!!) }
             else -> (waveRect ?: sweepRect)?.let { Rect(it) }
         }
-        val fullFrame = needsFullFrame || driftDue || partialRegion == null
+        if (driftDue) {
+            // Composed off this thread; the full redraw happens once, when the new picture is ready.
+            lastDriftFrameNanos = frameNanos
+            advanceDrift(frameNanos)
+            if (FramePerf.enabled) FramePerf.kickTimer++
+            composeDrift()
+        }
+        val fullFrame = needsFullFrame || partialRegion == null
         val dirty = if (fullFrame) null else partialRegion
         val canvas = try {
             s.lockCanvas(dirty)
@@ -694,12 +742,14 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
         }
         lockFailures = 0
         needsFullFrame = false
-        if (driftDue) lastDriftFrameNanos = frameNanos
         var animating: Boolean
         try {
+            FramePerf.begin(perfStart)
             val tonesFading = toneFade < 1f
             if (tonesFading) toneFade = min(1f, toneFade + dt / TONE_FADE_SEC)
-            animating = drawBackdrop(canvas, dt, frameNanos, recompose = driftDue) || tonesFading
+            animating = drawBackdrop(canvas, dt) || tonesFading
+            FramePerf.mark(FramePerf.BACKDROP)
+            if (animating && FramePerf.enabled) FramePerf.backdropAnim++
             controlBounds.clear() // re-registered by whatever is drawn this frame
             progressBounds = null
             waveRect = null
@@ -708,8 +758,11 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
                 val panel = Rect(area.right - (area.width() * PANEL_FRACTION).toInt(), area.top, area.right, area.bottom)
                 val lyricsArea = Rect(area.left, area.top, panel.left, area.bottom)
                 drawPanel(canvas, panel, u)
+                FramePerf.mark(FramePerf.PANEL)
                 val top = drawWarning(canvas, lyricsArea, u, lyricsArea.top + 14 * u)
                 val footer = if (syncMode) drawSyncFooter(canvas, lyricsArea, u, dt) else if (optionsMode) drawOptionsFooter(canvas, lyricsArea, u, dt) else drawFooter(canvas, lyricsArea, u, dt, compact = true)
+                if (footer.animating && FramePerf.enabled) FramePerf.footerAnim++
+                FramePerf.mark(FramePerf.CONTROLS)
                 animating = footer.animating || animating
                 val bottom = footer.top
                 animating = if (message != null || rows.isEmpty()) {
@@ -720,7 +773,10 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
                 }
             } else {
                 val headerBottom = drawWarning(canvas, area, u, drawHeader(canvas, area, u))
+                FramePerf.mark(FramePerf.PANEL)
                 val footer = if (syncMode) drawSyncFooter(canvas, area, u, dt) else if (optionsMode) drawOptionsFooter(canvas, area, u, dt) else drawFooter(canvas, area, u, dt)
+                if (footer.animating && FramePerf.enabled) FramePerf.footerAnim++
+                FramePerf.mark(FramePerf.CONTROLS)
                 animating = footer.animating || animating
                 animating = if (message != null || rows.isEmpty()) {
                     drawMessage(canvas, area, headerBottom, footer.top, u)
@@ -729,6 +785,7 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
                     drawLyrics(canvas, area, headerBottom, footer.top, u, dt, centered = true) || animating
                 }
             }
+            FramePerf.mark(FramePerf.LYRICS)
         } catch (e: Exception) {
             // A drawing bug must not crash the app: Android Auto hides a car app that keeps
             // crashing. Skip this frame and keep going.
@@ -736,17 +793,25 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
             animating = false
         } finally {
             s.unlockCanvasAndPost(canvas)
+            FramePerf.end(fullFrame)
             lastDrawUptime = SystemClock.uptimeMillis()
         }
 
         when {
-            animating -> requestFrame()
+            animating -> {
+                if (FramePerf.enabled) FramePerf.animFrames++
+                // Easing frames are paced to the screen's 60 a second; drawing them back to back
+                // (hundreds a second) only burns CPU, since the car can't show more.
+                needsFullFrame = true
+                val wait = ANIMATION_FRAME_MS - (SystemClock.uptimeMillis() - frameStartUptime)
+                if (wait > 1) requestFrameDelayed(wait) else requestFrame()
+            }
             else -> {
                 // Restart easing from dt = 0 next time instead of jumping.
                 lastFrameNanos = 0L
                 // While playing, the progress wave (and background drift) keep moving.
                 val moving = waveRect != null || sweepRect != null
-                if (playing) requestFrameDelayed(if (moving) WAVE_FRAME_MS else DRIFT_FULL_FRAME_MS)
+                if (playing) requestFrameDelayed(if (moving) WAVE_FRAME_MS else driftFrameMs())
                 else if (loading) {
                     // Spinner and "Waiting for internet" label: full frames, slowly if motion is reduced.
                     needsFullFrame = true
@@ -771,9 +836,13 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
     // ---- Drawing: background -----------------------------------------------------------------
 
     /** Drift time only advances while music plays, so the background rests when paused. */
+    /**
+     * Moves the drift on by the time that passed, at the pace it has always had (it used to
+     * gain 0.1 s per step of about 0.13 s), so the speed is the same however often it is recomposed.
+     */
     private fun advanceDrift(frameNanos: Long) {
         val playing = playback?.state == PlaybackState.STATE_PLAYING
-        if (playing && lastDriftNanos != 0L) driftSeconds += ((frameNanos - lastDriftNanos) / 1e9f).coerceIn(0f, 0.1f)
+        if (playing && lastDriftNanos != 0L) driftSeconds += ((frameNanos - lastDriftNanos) / 1e9f).coerceIn(0f, 0.3f) * DRIFT_PACE
         lastDriftNanos = if (playing) frameNanos else 0L
     }
 
@@ -782,46 +851,86 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
      * slowly rotating and drifting at its own pace, composited into a 1/4-resolution buffer
      * and stretched to the screen. Layers always cover the buffer at any angle, so no edges show.
      */
-    private fun drawMovingBackdrop(canvas: Canvas, previousAlpha: Float, recompose: Boolean) {
-        val bw = max(1, surfaceWidth / DRIFT_DOWNSCALE)
-        val bh = max(1, surfaceHeight / DRIFT_DOWNSCALE)
-        var fresh = false
-        val buffer = driftBuffer?.takeIf { it.width == bw && it.height == bh }
-            ?: Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888).also {
-                driftBuffer = it
-                driftCanvas = Canvas(it)
-                fresh = true
-            }
-        val bc = driftCanvas ?: return
-        val cache = movingCache?.takeIf { it.width == surfaceWidth && it.height == surfaceHeight }
-            ?: Bitmap.createBitmap(surfaceWidth, surfaceHeight, Bitmap.Config.ARGB_8888).also {
-                movingCache = it
-                movingCacheCanvas = Canvas(it)
-                fresh = true
-            }
-        // Stretching the small buffer to full screen is the expensive part, so do it only when
-        // the drift actually moves (or during a crossfade); every other frame copies the result.
-        if (recompose || fresh || backdropFade < 1f) {
-            composeDrift(bc, previousAlpha, bw, bh)
-            bitmapPaint.alpha = 255
-            movingCacheCanvas?.drawBitmap(buffer, null, RectF(0f, 0f, surfaceWidth.toFloat(), surfaceHeight.toFloat()), bitmapPaint)
+    private fun drawMovingBackdrop(canvas: Canvas) {
+        val front = driftFront?.takeIf { it.width == surfaceWidth && it.height == surfaceHeight }
+        // A missing picture (first frame, new size) and each step of a cross-fade between covers are
+        // composed right away; the slow drift is started by drawFrame on its own timer.
+        if (front == null || driftComposedFade != backdropFade) {
+            if (FramePerf.enabled && !driftBusy) { if (front == null) FramePerf.kickMissing++ else FramePerf.kickFade++ }
+            composeDrift()
         }
-        canvas.drawBitmap(cache, 0f, 0f, null)
+        if (front != null) canvas.drawBitmap(front, 0f, 0f, null) else canvas.drawColor(ColorUtils.blendARGB(accent, Color.BLACK, 0.6f))
     }
 
-    private fun composeDrift(bc: Canvas, previousAlpha: Float, bw: Int, bh: Int) {
-        bc.drawColor(ColorUtils.blendARGB(accent, Color.BLACK, 0.6f))
-        previousBackdrop?.let { drawDriftLayers(bc, it, previousAlpha, bw, bh) }
-        backdrop?.let { drawDriftLayers(bc, it, backdropFade, bw, bh) }
-        // The scrim is a smooth gradient, so drawing it at 1/4 resolution looks identical and
-        // leaves a single full-screen bitmap draw per frame.
-        bc.drawRect(0f, 0f, bw.toFloat(), bh.toFloat(), scrimFor(bh, driftScrimPaint, driftScrimKey).also { driftScrimKey = it.second }.first)
+    /**
+     * Composes the next background picture (at half resolution, then stretched) on its own thread,
+     * so a slow composition never holds up a frame: the drawing thread only copies the latest
+     * finished picture. One at a time; a request while busy is picked up by a later frame.
+     */
+    private fun composeDrift() {
+        val w = surfaceWidth
+        val h = surfaceHeight
+        if (driftBusy || w <= 0 || h <= 0) return
+        driftBusy = true
+        val current = backdrop
+        val previous = previousBackdrop
+        val fade = backdropFade
+        val previousAlpha = if (current == null) 1f - fade else 1f
+        val seconds = driftSeconds
+        val base = ColorUtils.blendARGB(accent, Color.BLACK, 0.6f)
+        val scale = driftDownscale
+        driftExecutor.execute {
+            val started = if (FramePerf.enabled) System.nanoTime() else 0L
+            val target = driftBack?.takeIf { it.width == w && it.height == h }
+                ?: Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { it.setHasAlpha(false) }
+            runCatching {
+                val bw = max(1, w / scale)
+                val bh = max(1, h / scale)
+                // At full resolution the picture is composed straight into its final bitmap.
+                val small = if (scale <= 1) target else driftBuffer?.takeIf { it.width == bw && it.height == bh }
+                    ?: Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888).also { driftBuffer = it }
+                val bc = Canvas(small)
+                bc.drawColor(base)
+                previous?.let { drawDriftLayers(bc, it, previousAlpha, seconds, bw, bh) }
+                current?.let { drawDriftLayers(bc, it, fade, seconds, bw, bh) }
+                bc.drawRect(0f, 0f, bw.toFloat(), bh.toFloat(), scrimFor(bh, driftScrimPaint, driftScrimKey).also { driftScrimKey = it.second }.first)
+                val full = if (small === target) bc else Canvas(target).also { it.drawBitmap(small, null, RectF(0f, 0f, w.toFloat(), h.toFloat()), driftStretchPaint) }
+                if (grain) drawGrain(full, w, h)
+            }.onFailure { Log.w(TAG, "background composition failed", it) }
+            if (FramePerf.enabled) FramePerf.composed(System.nanoTime() - started)
+            main.post {
+                // Swap on the drawing thread, so a picture is never read while it is written.
+                driftBack = driftFront
+                driftFront = target
+                driftComposedFade = fade
+                driftBusy = false
+                requestFrame()
+            }
+        }
     }
 
-    private fun drawDriftLayers(bc: Canvas, art: Bitmap, alpha: Float, bw: Int, bh: Int) {
+    /**
+     * A dark, smooth wash only has a few of the 256 shades to work with, so it shows as steps, and
+     * as tinted patches where red, green and blue step at different places. Adding 0, 1 or 2
+     * shades of fixed fine noise to every pixel hides the steps without reading as grain.
+     */
+    private fun drawGrain(c: Canvas, w: Int, h: Int) {
+        val tile = grainTile
+        var y = 0
+        while (y < h) {
+            var x = 0
+            while (x < w) {
+                c.drawBitmap(tile, x.toFloat(), y.toFloat(), grainPaint)
+                x += GRAIN_TILE_PX
+            }
+            y += GRAIN_TILE_PX
+        }
+    }
+
+    /** Runs on [driftExecutor] only (its paint and matrix are not shared with the drawing thread). */
+    private fun drawDriftLayers(bc: Canvas, art: Bitmap, alpha: Float, t: Float, bw: Int, bh: Int) {
         if (alpha <= 0f) return
-        val t = driftSeconds
-        // Big enough that the art covers the buffer's diagonal at every rotation.
+        // Big enough that the art covers the picture's diagonal at every rotation.
         val diagonal = kotlin.math.sqrt((bw * bw + bh * bh).toFloat())
         val cover = diagonal / min(art.width, art.height) * 1.08f
         for (layer in DRIFT_LAYERS) {
@@ -840,15 +949,14 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
         }
     }
 
-    private fun drawBackdrop(canvas: Canvas, dt: Float, frameNanos: Long, recompose: Boolean): Boolean {
+    private fun drawBackdrop(canvas: Canvas, dt: Float): Boolean {
         val w = surfaceWidth.toFloat()
         val h = surfaceHeight.toFloat()
         val animating = backdropFade < 1f
         if (animating) backdropFade = min(1f, backdropFade + dt / BACKDROP_FADE_SEC)
         val previousAlpha = if (backdrop == null) 1f - backdropFade else 1f
         if (movingBackground && (backdrop != null || previousBackdrop != null)) {
-            if (recompose) advanceDrift(frameNanos)
-            drawMovingBackdrop(canvas, previousAlpha, recompose)
+            drawMovingBackdrop(canvas)
             if (backdropFade >= 1f) previousBackdrop = null
             return animating
         }
@@ -856,6 +964,7 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
         // crossfade) so lyric animation frames only copy pixels instead of rescaling and blending.
         val cache = stillCache?.takeIf { it.width == surfaceWidth && it.height == surfaceHeight }
             ?: Bitmap.createBitmap(surfaceWidth, surfaceHeight, Bitmap.Config.ARGB_8888).also {
+                it.setHasAlpha(false) // opaque: copied to the screen without blending
                 stillCache = it
                 stillCanvas = Canvas(it)
                 stillDirty = true
@@ -869,6 +978,7 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
             backdrop?.let { drawCover(sc, it, backdropFade) }
             scrimKey = scrimFor(surfaceHeight, scrimPaint, scrimKey).second
             sc.drawRect(0f, 0f, w, h, scrimPaint)
+            if (grain) drawGrain(sc, surfaceWidth, surfaceHeight)
             stillDirty = false
         }
         if (backdropFade >= 1f) previousBackdrop = null
@@ -1215,7 +1325,16 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
         canvas.drawText(TextUtils.ellipsize(title, titlePaint, colW, TextUtils.TruncateAt.END).toString(), colL, y - titlePaint.ascent(), titlePaint)
         if (artistH > 0f) {
             artistPaint.alpha = 200
-            canvas.drawText(TextUtils.ellipsize(artist, artistPaint, colW, TextUtils.TruncateAt.END).toString(), colL, y + titleH - artistPaint.ascent(), artistPaint)
+            val baseline = y + titleH - artistPaint.ascent()
+            canvas.drawText(TextUtils.ellipsize(artist, artistPaint, colW, TextUtils.TruncateAt.END).toString(), colL, baseline, artistPaint)
+            // Which app is being followed, small at the end of the artist's row. It never takes
+            // room from the artist: it is left out when the two don't fit side by side.
+            val label = player.label
+            playerPaint.textSize = 12 * u
+            val labelW = playerPaint.measureText(label)
+            if (label.isNotEmpty() && artistPaint.measureText(artist) + 12 * u + labelW <= colW) {
+                canvas.drawText(label, colL + colW - labelW, baseline, playerPaint)
+            }
         }
         if (videoBlock > 0f) {
             val top = y + titleH + artistH + videoGap
@@ -1346,11 +1465,15 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
         controlBounds[control] = RectF(x - 24 * u, cy - 24 * u, x + 24 * u, cy + 24 * u)
     }
 
-    /** Thumbs-up, filled when liked; only drawn when the player offers liking. */
+    /** The player's own like symbol (a thumb, or Spotify's heart), filled when liked; only drawn when liking is offered. */
     private fun drawLike(canvas: Canvas, cx: Float, cy: Float, u: Float) {
         val state = likeOverride ?: liked ?: return
         val scale = if (pressed == Control.LIKE) 1f - 0.16f * pressAmount else 1f
-        drawSymbol(canvas, if (state) Symbols.thumbUpFilled else Symbols.thumbUp, cx, cy, 28 * u * scale,
+        val symbol = when {
+            player == NowPlayingTracker.Player.SPOTIFY -> if (state) Symbols.heartFilled else Symbols.heart
+            else -> if (state) Symbols.thumbUpFilled else Symbols.thumbUp
+        }
+        drawSymbol(canvas, symbol, cx, cy, 28 * u * scale,
             if (state) toneLight else Color.WHITE, if (state) 255 else 230)
         controlBounds[Control.LIKE] = RectF(cx - 24 * u, cy - 24 * u, cx + 24 * u, cy + 24 * u)
     }
@@ -1472,6 +1595,8 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
         val skipNext: Path = parse("M660-240v-480h80v480h-80Zm-440 0v-480l360 240-360 240Zm80-240Zm0 90 136-90-136-90v180Z")
         val skipPrevious: Path = parse("M220-240v-480h80v480h-80Zm520 0L380-480l360-240v480Zm-80-240Zm0 90v-180l-136 90 136 90Z")
 
+        val heartFilled: Path = parse24("M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z")
+        val heart: Path = parse24("M16.5 3c-1.74 0-3.41.81-4.5 2.09C10.91 3.81 9.24 3 7.5 3 4.42 3 2 5.42 2 8.5c0 3.78 3.4 6.86 8.55 11.54L12 21.35l1.45-1.32C18.6 15.36 22 12.28 22 8.5 22 5.42 19.58 3 16.5 3zm-4.4 15.55l-.1.1-.1-.1C7.14 14.24 4 11.39 4 8.5 4 6.5 5.5 5 7.5 5c1.54 0 3.04.99 3.57 2.36h1.87C13.46 5.99 14.96 5 16.5 5c2 0 3.5 1.5 3.5 3.5 0 2.89-3.14 5.74-7.9 10.05z")
         val thumbUpFilled: Path = parse24("M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z")
         val thumbDownFilled: Path = parse24("M15 3H6c-.83 0-1.54.5-1.84 1.22l-3.02 7.05c-.09.23-.14.47-.14.73v2c0 1.1.9 2 2 2h6.31l-.95 4.57-.03.32c0 .41.17.79.44 1.06L9.83 23l6.59-6.59c.36-.36.58-.86.58-1.41V5c0-1.1-.9-2-2-2zm4 0v12h4V3h-4z")
         val thumbDown: Path = parse24("M15 3H6c-.83 0-1.54.5-1.84 1.22l-3.02 7.05c-.09.23-.14.47-.14.73v2c0 1.1.9 2 2 2h6.31l-.95 4.57-.03.32c0 .41.17.79.44 1.06L9.83 23l6.59-6.59c.36-.36.58-.86.58-1.41V5c0-1.1-.9-2-2-2zm0 12l-4.34 4.34L12 14H3v-2l3-7h9v10zm4-12h4v12h-4z")
@@ -1545,7 +1670,7 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
             // Unsynced text has no "line being sung": every line stays the same size.
             val target = if (i == currentRow && !estimated) 1f else 0f
             val e = emphasis[i] + (target - emphasis[i]) * k
-            emphasis[i] = if (abs(target - e) < 0.002f) target else e
+            emphasis[i] = if (abs(target - e) < 0.01f) target else e // under 1% is invisible; a longer tail only costs frames
             if (emphasis[i] != target) animating = true
         }
 
@@ -1585,7 +1710,7 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
 
         val wanted = target + manualOffset
         scroll = if (snap || browsing) wanted else scroll + (wanted - scroll) * k
-        if (abs(wanted - scroll) < 0.5f) scroll = wanted else animating = true
+        if (abs(wanted - scroll) < 0.75f) scroll = wanted else animating = true
 
         val anchor = top + (bottom - top) * ANCHOR
         val fadeZone = (bottom - top) * EDGE_FADE
@@ -1759,8 +1884,12 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
         const val SYNC_IDLE_MS = 12_000L
         /** Background drift advances at this interval (8fps is plenty for motion this slow). */
         const val DRIFT_FULL_FRAME_MS = 125L
+        const val DRIFT_LARGE_FRAME_MS = 200L
+        const val DRIFT_PACE = 0.75f
+        const val LARGE_SURFACE_PX = 600_000L
         /** The progress wave needs a steadier rate than the background drift to look smooth. */
         const val WAVE_FRAME_MS = 33L
+        const val ANIMATION_FRAME_MS = 16L
         /** Width one shuffle/repeat or dislike/like pair adds to each side of the row (slot + gap). */
         const val EXTRA_PAIR_DP = 54f
         const val LOADING_FRAME_MS = 33L
@@ -1770,6 +1899,7 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
         /** Wave crests travel at this many wavelengths per second while playing. */
         const val WAVE_SPEED = 0.32f
         const val DRIFT_DOWNSCALE = 4
+        const val GRAIN_TILE_PX = 256
 
         private class DriftLayer(
             val scale: Float, val alpha: Float, val startDeg: Float, val degPerSec: Float,

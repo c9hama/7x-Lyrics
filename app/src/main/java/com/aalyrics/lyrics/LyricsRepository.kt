@@ -73,9 +73,15 @@ class LyricsRepository(
         userLyrics(title, artist)?.let { return Found(it, SOURCE_USER, PICK_USER) }
 
         var offline: IOException? = null
+        // Both sources at once: LRCLIB's answer is ready (and cached) by the time YouTube Music's is.
+        val lrcLib = java.util.concurrent.CompletableFuture.supplyAsync { runCatching { lrcLibOptions(title, artist, album, durationMs) } }
         val yt = try { youTubeOptions(title, artist, durationMs, tries = 3) } catch (e: IOException) { offline = e; Outcome() }
         exact(yt.options, durationMs)?.let { return it.found() }
-        val ll = try { lrcLibOptions(title, artist, album, durationMs) } catch (e: IOException) { offline = offline ?: e; Outcome() }
+        val ll = lrcLib.get().getOrElse { e ->
+            if (e !is IOException) throw e
+            offline = offline ?: e
+            Outcome()
+        }
         val options = yt.options + ll.options
         exact(options, durationMs)?.let { return it.found() }
 
@@ -254,21 +260,35 @@ class LyricsRepository(
         var plain: String? = null
         var budget = tries
         var dirty = false
-        for (row in ordered) {
+        var fetchedOnce = false
+        val thorough = tries >= 3 // a played song; prefetching stays light
+        for ((index, row) in ordered.withIndex()) {
             if (!known.lyrics.containsKey(row.videoId)) {
-                // The budget limits how many entries are fetched, except that a played song (not a
-                // prefetch) keeps going while it has found no synced lyrics at all.
-                if (budget <= 0 && !(tries > 1 && options.isEmpty())) continue
-                budget--
-                val result = try {
-                    youTube.lyricsOf(row)
-                } catch (e: IOException) {
+                // The budget limits how many entries are fetched, except that a played song keeps
+                // going while it has found no synced lyrics at all.
+                if (budget <= 0 && !(thorough && options.isEmpty())) continue
+                // The first entry is tried alone (it usually has the lyrics). If it doesn't, the
+                // next few are fetched at the same time instead of one after another.
+                val batch = if (!fetchedOnce || !thorough) listOf(row)
+                    else ordered.drop(index).filter { !known.lyrics.containsKey(it.videoId) }.take(PARALLEL_ROWS)
+                fetchedOnce = true
+                val results = batch
+                    .map { r -> r to java.util.concurrent.CompletableFuture.supplyAsync { runCatching { youTube.lyricsOf(r) } } }
+                    .map { (r, future) -> r to future.get() }
+                for ((r, result) in results) {
+                    if (result.isSuccess) {
+                        known.lyrics[r.videoId] = result.getOrNull()
+                        dirty = true
+                        budget--
+                    }
+                }
+                val failure = results.first { it.first == row }.second.exceptionOrNull()
+                if (failure != null) {
+                    if (failure !is IOException) throw failure
                     if (dirty) writeYouTubeCache(file, known)
-                    if (options.isEmpty() && plain == null) throw e
+                    if (options.isEmpty() && plain == null) throw failure
                     break
                 }
-                known.lyrics[row.videoId] = result
-                dirty = true
             }
             when (val r = known.lyrics[row.videoId]) {
                 is YouTubeMusicLyrics.Result.Synced ->
@@ -409,7 +429,8 @@ class LyricsRepository(
         val file = cacheFile(title, artist)
         var used = false
         if (youTubeNeedsLookup(youTubeFile(title, artist))) {
-            runCatching { youTubeOptions(title, artist, 0L, tries = 1) }
+            // Two entries: when the first has no lyrics, its twin often does (other spelling or album).
+            runCatching { youTubeOptions(title, artist, 0L, tries = 2) }
             used = true
         }
         if (readCache(file) == null) {
@@ -500,6 +521,7 @@ class LyricsRepository(
         private const val UNKNOWN = Long.MAX_VALUE
         private const val MISS_TTL_MS = 3L * 24 * 60 * 60 * 1000
         private const val MAX_ALTERNATIVES = 8
+        private const val PARALLEL_ROWS = 3
         private const val LEGACY_ID = "legacy"
         private const val ID_TEXT = "text"
         const val PICK_NONE = "none"

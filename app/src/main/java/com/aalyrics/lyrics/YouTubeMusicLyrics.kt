@@ -101,6 +101,7 @@ class YouTubeMusicLyrics {
     }
 
     private fun post(endpoint: String, body: JSONObject, client: JSONObject, userAgent: String): JSONObject {
+        LookupStats.requests.incrementAndGet()
         val conn = URL("$BASE$endpoint?prettyPrint=false").openConnection() as HttpURLConnection
         conn.connectTimeout = 8_000
         conn.readTimeout = 8_000

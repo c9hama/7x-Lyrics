@@ -49,7 +49,8 @@ object LyricsEngine {
     /** Let the playing song's own lookup go first after a track change. */
     private const val PREFETCH_START_DELAY_MS = 4_000L
 
-    data class Track(val title: String, val artist: String, val durationMs: Long, val album: String = "")
+    /** [music] is false for adverts and podcast episodes: they are shown, but no lyrics are looked up. */
+    data class Track(val title: String, val artist: String, val durationMs: Long, val album: String = "", val music: Boolean = true)
 
     sealed interface Status {
         data object Idle : Status
@@ -145,6 +146,11 @@ object LyricsEngine {
                         _display.value = Display(globalOffsetMs = AppSettings.globalOffsetMs.value)
                         return@collectLatest
                     }
+                    if (!track.music) {
+                        _display.value = Display(track, Status.Ready(Lyrics.NotFound), globalOffsetMs = AppSettings.globalOffsetMs.value)
+                        return@collectLatest
+                    }
+                    val changedAt = SystemClock.elapsedRealtime()
                     val key = SyncSettings.keyFor(track.title, track.artist)
                     val sameSong = _display.value.track?.let { it.title == track.title && it.artist == track.artist } == true
                     if (!sameSong) {
@@ -153,7 +159,9 @@ object LyricsEngine {
                             track, Status.Loading, offsetMs = settings.offsetMs(key), warningDismissed = settings.isWarningDismissed(key),
                             globalOffsetMs = AppSettings.globalOffsetMs.value,
                         )
-                        delay(400) // duration often arrives a moment after the title
+                        // A complete song (artist and length known) needs only a moment to settle;
+                        // the length often arrives a little after the title.
+                        delay(if (track.artist.isNotBlank() && track.durationMs > 0) 120 else 400)
                         // YouTube Music can publish the title first and the artist and length a little later.
                         // Looking up half a song matches the wrong one, so give the rest a moment to arrive
                         // (a fuller update restarts this block).
@@ -166,7 +174,12 @@ object LyricsEngine {
                         foregroundLookup = true
                         var found: Found? = null
                         val status = try {
+                            val startedAt = SystemClock.elapsedRealtime()
+                            val requestsBefore = com.aalyrics.lyrics.LookupStats.requests.get()
                             found = repo.find(latest.title, latest.artist, latest.durationMs, latest.album, settings.pick(key))
+                            val now = SystemClock.elapsedRealtime()
+                            // For tools/bench.sh: how long the lookup took and how many requests it needed.
+                            Log.d("LyricsPerf", "lookup ${now - startedAt} ms, ${com.aalyrics.lyrics.LookupStats.requests.get() - requestsBefore} requests, shown ${if (sameSong) -1 else now - changedAt} ms after the song changed")
                             Status.Ready(present(found.lyrics, latest))
                         } catch (e: Exception) {
                             Status.Failed(e.message ?: "Network error")
@@ -374,6 +387,8 @@ object LyricsEngine {
         return pb.position + (elapsed * pb.playbackSpeed).toLong()
     }
 
+    private val NOT_MUSIC_IDS = listOf("spotify:episode", "spotify:show", "spotify:ad")
+
     private fun MediaMetadata.toTrack(): Track? {
         val title = getString(MediaMetadata.METADATA_KEY_TITLE)
             ?: getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
@@ -382,6 +397,9 @@ object LyricsEngine {
             ?: getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)
             ?: getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE)
             ?: ""
-        return Track(title, artist, getLong(MediaMetadata.METADATA_KEY_DURATION), getString(MediaMetadata.METADATA_KEY_ALBUM).orEmpty())
+        // Adverts (Spotify Free) and podcast episodes have no lyrics to find.
+        val id = "${getString(MediaMetadata.METADATA_KEY_MEDIA_ID).orEmpty()} ${getString(MediaMetadata.METADATA_KEY_MEDIA_URI).orEmpty()}".lowercase()
+        val music = getLong(NowPlayingTracker.METADATA_KEY_ADVERTISEMENT) == 0L && NOT_MUSIC_IDS.none { it in id }
+        return Track(title, artist, getLong(MediaMetadata.METADATA_KEY_DURATION), getString(MediaMetadata.METADATA_KEY_ALBUM).orEmpty(), music)
     }
 }

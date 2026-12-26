@@ -103,6 +103,8 @@ object Updater {
             .setAutoCancel(true)
             .build()
         runCatching { NotificationManagerCompat.from(context).notify(NOTIFY_ID, n) }
+            .onSuccess { Log.i(TAG, "notified about ${release.version}") }
+            .onFailure { Log.w(TAG, "could not post the update notification", it) }
         p.edit { putString("notified", release.version) }
     }
 
@@ -137,6 +139,34 @@ object Updater {
         if (info.packageName != context.packageName) throw IOException("The downloaded app isn't 7x Lyrics")
         if (info.longVersionCode <= installedCode(context)) throw IOException("You already have this version")
         file
+    }
+
+    private val background = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val checking = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /**
+     * Called when the app's background parts start: the music listener (also after the phone
+     * restarts) and a car connecting. Android drops the daily job when the phone restarts, and
+     * people who only use the app in the car never open the phone app, which used to be the only
+     * place the job was set up. This sets it up again and, when the last check is more than a day
+     * old, checks right away.
+     */
+    fun ensureRunning(context: Context) {
+        val app = context.applicationContext
+        // A notification about a version that is installed by now is stale: take it away.
+        if (known(app) == null) runCatching { NotificationManagerCompat.from(app).cancel(NOTIFY_ID) }
+        if (!autoCheck(app)) return
+        runCatching { schedule(app) }.onFailure { Log.w(TAG, "could not set up the daily check", it) }
+        val sinceCheck = System.currentTimeMillis() - prefs(app).getLong("checked_at", 0)
+        Log.i(TAG, "daily check in place; last check ${sinceCheck / 3_600_000} h ago")
+        if (sinceCheck < DAY_MS) return
+        if (!checking.compareAndSet(false, true)) return
+        background.launch {
+            runCatching { check(app) }
+                .onSuccess { it?.let { release -> notifyIfNew(app, release) } }
+                .onFailure { Log.w(TAG, "check at start failed", it) }
+            checking.set(false)
+        }
     }
 
     /** Daily background check while auto-check is on (needs internet; Android picks the time). */

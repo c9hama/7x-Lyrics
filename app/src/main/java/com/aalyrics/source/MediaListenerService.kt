@@ -9,6 +9,8 @@ import android.service.notification.NotificationListenerService
 class MediaListenerService : NotificationListenerService() {
     override fun onListenerConnected() {
         NowPlayingTracker.ensureStarted(this)
+        // Android binds this after every phone restart, so the update check survives one.
+        com.aalyrics.update.Updater.ensureRunning(this)
     }
 
     override fun onListenerDisconnected() {

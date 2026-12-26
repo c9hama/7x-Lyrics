@@ -10,6 +10,10 @@ import android.media.session.PlaybackState
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.support.v4.media.session.MediaControllerCompat
+import android.support.v4.media.session.MediaSessionCompat
+import android.support.v4.media.session.PlaybackStateCompat
+import android.util.Log
 import androidx.annotation.MainThread
 import androidx.core.app.NotificationManagerCompat
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,41 +22,79 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /** Follows the media session of whichever player app is currently playing. */
 object NowPlayingTracker {
-    /** Player buttons YouTube Music exposes as custom actions; their names carry the state. */
+    /** The music app behind a session. Each names its extra buttons, and reports their state, its own way. */
+    enum class Player(val label: String) {
+        YOUTUBE_MUSIC("YouTube Music"), SPOTIFY("Spotify"), OTHER("");
+
+        companion object {
+            fun of(packageName: String?): Player = when {
+                packageName == null -> OTHER
+                packageName == SPOTIFY_PACKAGE -> SPOTIFY
+                packageName.endsWith("youtube.music") -> YOUTUBE_MUSIC
+                else -> OTHER
+            }
+        }
+    }
+
+    /** Extra player buttons, offered by the player as custom actions. */
     enum class Toggle { LIKE, DISLIKE, SHUFFLE, REPEAT }
 
-    fun action(playback: PlaybackState?, toggle: Toggle): PlaybackState.CustomAction? =
+    /** What those buttons show now; null where the player doesn't offer one. Repeat: 0 off, 1 all, 2 one. */
+    data class Toggles(val liked: Boolean? = null, val disliked: Boolean? = null, val shuffleOn: Boolean? = null, val repeatMode: Int? = null)
+
+    fun action(playback: PlaybackState?, toggle: Toggle, player: Player = Player.YOUTUBE_MUSIC): PlaybackState.CustomAction? =
         playback?.customActions?.firstOrNull {
             val n = it.name.toString().lowercase()
             when (toggle) {
-                Toggle.LIKE -> "like" in n && "dislike" !in n
+                // Spotify's like is "Add to collection" / "Remove from collection"; it has no dislike.
+                Toggle.LIKE -> if (player == Player.SPOTIFY) "collection" in n else "like" in n && "dislike" !in n
                 Toggle.DISLIKE -> "dislike" in n
                 Toggle.SHUFFLE -> "shuffle" in n
                 Toggle.REPEAT -> "repeat" in n
             }
         }
 
-    private fun actionName(playback: PlaybackState?, toggle: Toggle) = action(playback, toggle)?.name?.toString()?.lowercase()
     private fun isUndo(name: String) = "undo" in name || "remove" in name || "unlike" in name
 
-    /** True when the current song is liked, false when not, null when liking isn't offered. */
-    fun isLiked(playback: PlaybackState?): Boolean? = actionName(playback, Toggle.LIKE)?.let(::isUndo)
-    fun isDisliked(playback: PlaybackState?): Boolean? = actionName(playback, Toggle.DISLIKE)?.let(::isUndo)
-    /** YouTube Music names the action after the current state: "Shuffle off" / "Shuffle on". */
-    fun isShuffleOn(playback: PlaybackState?): Boolean? = actionName(playback, Toggle.SHUFFLE)?.let { "off" !in it }
-    /** 0 off, 1 repeat all, 2 repeat one; null when not offered. */
-    fun repeatMode(playback: PlaybackState?): Int? = actionName(playback, Toggle.REPEAT)?.let {
-        when {
-            "off" in it -> 0
-            "one" in it || "1" in it -> 2
-            else -> 1
+    /**
+     * YouTube Music names shuffle and repeat after their current state ("Shuffle off", "Repeat one").
+     * Other players name them after what a press does ("Start repeating all tracks") or not after
+     * the state at all ("Toggle shuffle"), so for those the state is read from the session itself
+     * ([compat]); only when that isn't available is repeat guessed from the name.
+     */
+    fun togglesOf(playback: PlaybackState?, player: Player = Player.YOUTUBE_MUSIC, compat: MediaControllerCompat? = null): Toggles {
+        fun name(toggle: Toggle) = action(playback, toggle, player)?.name?.toString()?.lowercase()
+        val liked = name(Toggle.LIKE)?.let(::isUndo)
+        val disliked = name(Toggle.DISLIKE)?.let(::isUndo)
+        if (player == Player.YOUTUBE_MUSIC) {
+            return Toggles(
+                liked, disliked,
+                shuffleOn = name(Toggle.SHUFFLE)?.let { "off" !in it },
+                repeatMode = name(Toggle.REPEAT)?.let { if ("off" in it) 0 else if ("one" in it || "1" in it) 2 else 1 },
+            )
         }
+        val shuffleMode = runCatching { compat?.shuffleMode }.getOrNull()
+        val repeat = runCatching { compat?.repeatMode }.getOrNull()
+        return Toggles(
+            liked, disliked,
+            shuffleOn = name(Toggle.SHUFFLE)?.let { shuffleMode != null && shuffleMode > PlaybackStateCompat.SHUFFLE_MODE_NONE },
+            repeatMode = name(Toggle.REPEAT)?.let {
+                when (repeat) {
+                    PlaybackStateCompat.REPEAT_MODE_NONE -> 0
+                    PlaybackStateCompat.REPEAT_MODE_ONE -> 2
+                    PlaybackStateCompat.REPEAT_MODE_ALL, PlaybackStateCompat.REPEAT_MODE_GROUP -> 1
+                    // Spotify: "Start repeating all tracks" (now off), "Start repeating one track" (now all), "Toggle repeat" (now one).
+                    else -> if ("one" in it) 1 else if ("all" in it) 0 else 2
+                }
+            },
+        )
     }
 
-    /** Taps the player's own button, so the change is saved in YouTube Music itself. */
+    /** Taps the player's own button, so the change is saved in the player itself. */
     fun press(toggle: Toggle) {
-        val controller = state.value.controller ?: return
-        val action = action(controller.playbackState, toggle) ?: return
+        val source = state.value
+        val controller = source.controller ?: return
+        val action = action(controller.playbackState, toggle, source.player) ?: return
         controller.transportControls.sendCustomAction(action.action, action.extras)
     }
 
@@ -64,6 +106,9 @@ object NowPlayingTracker {
         val queue: List<QueueTrack> = emptyList(),
         /** The player is fetching the song (or waiting for internet), though it may report paused. */
         val loading: Boolean = false,
+        val player: Player = Player.YOUTUBE_MUSIC,
+        /** Read the YouTube Music way unless given (the demo songs rely on that). */
+        val toggles: Toggles = togglesOf(playback),
     )
 
     /** Picked first when several apps have a session. Add your player's package here. */
@@ -71,7 +116,9 @@ object NowPlayingTracker {
         "com.google.android.apps.youtube.music",
         "app.revanced.android.apps.youtube.music",
         "app.morphe.android.apps.youtube.music",
+        SPOTIFY_PACKAGE,
     )
+    private const val SPOTIFY_PACKAGE = "com.spotify.music"
 
     private val _state = MutableStateFlow(Source())
     val state: StateFlow<Source> = _state.asStateFlow()
@@ -80,6 +127,10 @@ object NowPlayingTracker {
     private var manager: MediaSessionManager? = null
     private var ownPackage = ""
     private val watched = mutableMapOf<String, Pair<MediaController, MediaController.Callback>>()
+    /** Support-library view of the same sessions: the only way to read shuffle and repeat state. */
+    private val compat = mutableMapOf<String, Pair<MediaControllerCompat, MediaControllerCompat.Callback>>()
+    private var appContext: Context? = null
+    private var lastLoggedItem: String? = null
     private val sessionsListener = MediaSessionManager.OnActiveSessionsChangedListener { watch(it.orEmpty()) }
 
     // ---- Loading detection ----
@@ -148,6 +199,7 @@ object NowPlayingTracker {
         val m = app.getSystemService(MediaSessionManager::class.java)
         val component = ComponentName(app, MediaListenerService::class.java)
         ownPackage = app.packageName
+        appContext = app
         try {
             m.addOnActiveSessionsChangedListener(sessionsListener, component, main)
             manager = m
@@ -165,12 +217,17 @@ object NowPlayingTracker {
         manager = null
         watched.values.forEach { (c, cb) -> c.unregisterCallback(cb) }
         watched.clear()
+        compat.values.forEach { (c, cb) -> runCatching { c.unregisterCallback(cb) } }
+        compat.clear()
         _state.value = Source()
     }
 
     private fun watch(controllers: List<MediaController>) {
         val current = controllers.filter { it.packageName != ownPackage }.associateBy { it.sessionToken.toString() }
-        (watched.keys - current.keys).forEach { key -> watched.remove(key)?.let { (c, cb) -> c.unregisterCallback(cb) } }
+        (watched.keys - current.keys).forEach { key ->
+            watched.remove(key)?.let { (c, cb) -> c.unregisterCallback(cb) }
+            compat.remove(key)?.let { (c, cb) -> runCatching { c.unregisterCallback(cb) } }
+        }
         for ((key, c) in current) {
             if (key in watched) continue
             val cb = object : MediaController.Callback() {
@@ -179,6 +236,7 @@ object NowPlayingTracker {
                 override fun onQueueChanged(queue: MutableList<MediaSession.QueueItem>?) = reselect()
                 override fun onSessionDestroyed() {
                     watched.remove(key)?.let { (c, cb) -> c.unregisterCallback(cb) }
+                    compat.remove(key)?.let { (c, cb) -> runCatching { c.unregisterCallback(cb) } }
                     reselect()
                 }
             }
@@ -186,6 +244,24 @@ object NowPlayingTracker {
             watched[key] = c to cb
         }
         reselect()
+    }
+
+    /** The support-library controller for [c]'s session, made on first use (not needed for YouTube Music). */
+    private fun compatFor(c: MediaController): MediaControllerCompat? {
+        val key = c.sessionToken.toString()
+        compat[key]?.let { return it.first }
+        val context = appContext ?: return null
+        return runCatching {
+            val controller = MediaControllerCompat(context, MediaSessionCompat.Token.fromToken(c.sessionToken))
+            val callback = object : MediaControllerCompat.Callback() {
+                override fun onSessionReady() = reselect()
+                override fun onShuffleModeChanged(shuffleMode: Int) = reselect()
+                override fun onRepeatModeChanged(repeatMode: Int) = reselect()
+            }
+            controller.registerCallback(callback, main)
+            compat[key] = controller to callback
+            controller
+        }.getOrNull()
     }
 
     private fun reselect() {
@@ -196,11 +272,15 @@ object NowPlayingTracker {
         val chosen = playing.minByOrNull(::rank)
             ?: all.firstOrNull { it.packageName == selectedPkg }
             ?: all.minByOrNull(::rank)
+        val player = Player.of(chosen?.packageName)
+        logItem(chosen)
         _state.value = Source(
             listening = manager != null,
             controller = chosen,
             metadata = chosen?.metadata,
             playback = chosen?.playbackState,
+            player = player,
+            toggles = togglesOf(chosen?.playbackState, player, chosen?.takeIf { player != Player.YOUTUBE_MUSIC }?.let(::compatFor)),
             loading = computeLoading(chosen),
             queue = chosen?.queue.orEmpty().mapNotNull { item ->
                 val d = item.description
@@ -209,4 +289,24 @@ object NowPlayingTracker {
             },
         )
     }
+
+    /** Once per song: which fields the player filled in (no titles), to see how a new player behaves. */
+    private fun logItem(c: MediaController?) {
+        val m = c?.metadata ?: return
+        val item = "${c.packageName}#${m.getString(MediaMetadata.METADATA_KEY_TITLE)}#${m.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) != null}"
+        if (item == lastLoggedItem) return
+        lastLoggedItem = item
+        fun bitmap(key: String) = m.getBitmap(key)?.let { "${it.width}x${it.height}" } ?: "-"
+        fun scheme(key: String) = m.getString(key)?.substringBefore(':') ?: "-"
+        val id = m.getString(MediaMetadata.METADATA_KEY_MEDIA_ID)?.split(':')?.take(2)?.joinToString(":") ?: "-"
+        Log.d(
+            "NowPlaying",
+            "${c.packageName}: album art ${bitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)}, art ${bitmap(MediaMetadata.METADATA_KEY_ART)}, " +
+                "icon ${bitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)}, art uris ${scheme(MediaMetadata.METADATA_KEY_ALBUM_ART_URI)}/" +
+                "${scheme(MediaMetadata.METADATA_KEY_ART_URI)}/${scheme(MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI)}, media id $id, " +
+                "advert ${m.getLong(METADATA_KEY_ADVERTISEMENT)}, custom actions ${c.playbackState?.customActions?.map { it.name }}, queue ${c.queue?.size ?: 0}",
+        )
+    }
+
+    const val METADATA_KEY_ADVERTISEMENT = "android.media.metadata.ADVERTISEMENT"
 }
