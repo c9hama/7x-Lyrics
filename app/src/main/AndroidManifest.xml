@@ -113,7 +113,11 @@
         <activity
             android:name=".SyncEditorActivity"
             android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
             android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".MissingLyricsActivity"
+            android:exported="false" />
 
         <activity
             android:name=".MainActivity"

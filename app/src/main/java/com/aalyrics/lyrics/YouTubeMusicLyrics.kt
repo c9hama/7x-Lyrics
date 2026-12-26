@@ -8,9 +8,10 @@ import java.net.URL
 import kotlin.math.abs
 
 /**
- * Lyrics from YouTube Music itself (licensed from Musixmatch), via the private "InnerTube" API
- * its apps use. Search finds the song, `next` gives its lyrics page id, and browsing that page
- * as the Android app returns time-synced lines when YouTube has them (plain text otherwise).
+ * Lyrics from YouTube Music itself (licensed from LyricFind or Musixmatch), via the private
+ * "InnerTube" API its apps use. Search finds the song's entries, `next` gives an entry's lyrics
+ * page id, and browsing that page as the Android app returns time-synced lines when YouTube
+ * has them (plain text otherwise).
  *
  * Unofficial: Google can change it at any time, so every failure just means "no lyrics here".
  * Blocking; call from a background thread.
@@ -24,10 +25,32 @@ class YouTubeMusicLyrics {
         data class Plain(val text: String) : Result
     }
 
-    fun find(title: String, artist: String, durationMs: Long): Result? {
-        val query = TrackCleaner.queries(title, artist).firstOrNull() ?: return null
-        val rows = search("${query.title} ${query.artist}".trim())
-        val row = pickBest(rows, query.title, query.artist, durationMs) ?: return null
+    /**
+     * Entries for this song, best first (at most [MAX_ROWS]). The same song is often listed
+     * several times (other albums, spellings or scripts) and only some entries carry lyrics,
+     * so the caller tries more than one. Searches every distinct spelling of the title.
+     */
+    fun candidates(title: String, artist: String): List<Row> {
+        val variants = TrackCleaner.variants(title, artist)
+        val first = variants.firstOrNull() ?: return emptyList()
+        val wanted = variants.map { it.title }.distinct()
+        val found = LinkedHashMap<String, Row>()
+        val searched = HashSet<String>()
+        for (v in variants) {
+            if (searched.size >= MAX_SEARCHES) break
+            // Further searches only help when they spell the title differently, or nothing fits yet.
+            val newSpelling = TitleMatch.fold(v.title) != TitleMatch.fold(first.title)
+            if (searched.isNotEmpty() && !newSpelling && found.values.any { TitleMatch.sameArtist(it.artist, first.artist) }) continue
+            val query = "${v.title} ${v.artist}".trim()
+            if (!searched.add(TitleMatch.fold(query))) continue
+            matching(search(query), wanted).forEach { found.putIfAbsent(it.videoId, it) }
+        }
+        // Entries by the right artist first, otherwise in the order YouTube ranked them.
+        return found.values.sortedBy { if (TitleMatch.sameArtist(it.artist, first.artist)) 0 else 1 }.take(MAX_ROWS)
+    }
+
+    /** Lyrics of one entry: time-synced when YouTube has them, else plain text, else null. */
+    fun lyricsOf(row: Row): Result? {
         val pageId = lyricsPageId(row.videoId) ?: return null
         timedLines(pageId)?.takeIf { it.isNotEmpty() }?.let { return Result.Synced(it, row.durationMs) }
         return plainText(pageId)?.let { Result.Plain(it) }
@@ -107,6 +130,12 @@ class YouTubeMusicLyrics {
         private val ANDROID get() = JSONObject().put("clientName", "ANDROID_MUSIC").put("clientVersion", ANDROID_VERSION)
             .put("androidSdkVersion", 34).put("hl", "en")
         private const val MAX_DURATION_DIFF_MS = 4_000L
+        private const val MAX_SEARCHES = 3
+        private const val MAX_ROWS = 6
+
+        /** Rows whose title is one of the [wanted] spellings of the song. */
+        fun matching(rows: List<Row>, wanted: List<String>): List<Row> =
+            rows.filter { row -> wanted.any { TitleMatch.sameTitle(TrackCleaner.cleanTitle(row.title), it) } }
 
         /**
          * The row for this song: the title must match (after cleaning), the artist should, and

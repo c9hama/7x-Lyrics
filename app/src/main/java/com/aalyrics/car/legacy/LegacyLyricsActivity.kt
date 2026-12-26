@@ -196,8 +196,9 @@ class LegacyLyricsActivity : CarActivity() {
             LyricsRenderer.Control.LATER -> LyricsEngine.nudge(-LyricsEngine.SYNC_STEP_MS)
             LyricsRenderer.Control.RESET -> LyricsEngine.resetOffset()
             LyricsRenderer.Control.DISMISS -> LyricsEngine.dismissTimingWarning()
+            LyricsRenderer.Control.OTHER_LYRICS -> LyricsEngine.otherLyrics()
             LyricsRenderer.Control.VIDEO -> openVideo()
-            LyricsRenderer.Control.ADJUST, LyricsRenderer.Control.DONE -> Unit
+            LyricsRenderer.Control.ADJUST, LyricsRenderer.Control.DONE, LyricsRenderer.Control.OPTIONS -> Unit
         }
     }
 

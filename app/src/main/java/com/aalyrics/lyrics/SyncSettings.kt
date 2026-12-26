@@ -13,6 +13,13 @@ class SyncSettings(context: Context) {
         if (offsetMs == 0L) remove("offset:$key") else putLong("offset:$key", offsetMs)
     }
 
+    /** The lyrics version the user chose for a song with "Other lyrics" (see LyricsRepository), or null for automatic. */
+    fun pick(key: String): String? = prefs.getString("pick:$key", null)
+
+    fun setPick(key: String, id: String?) = prefs.edit {
+        if (id == null) remove("pick:$key") else putString("pick:$key", id)
+    }
+
     fun isWarningDismissed(key: String): Boolean = prefs.getBoolean("dismissed:$key", false)
 
     fun dismissWarning(key: String) = prefs.edit { putBoolean("dismissed:$key", true) }

@@ -54,22 +54,40 @@ highlight fills from the right.
 
 ![Right-to-left lyrics](docs/screenshots/rtl-arabic.png)
 
-### Lyrics from four places, best first
-1. **Your own synced lyrics** (see tap-to-sync below), always used first.
-2. **YouTube Music's own synced lyrics**, timed to the exact recording you're playing.
+### Lyrics, best match first
+1. **Your own synced lyrics** (see tap-to-sync below), or the version you picked with **Other lyrics**.
+2. **YouTube Music's own synced lyrics** for the recording you're playing. YouTube Music often lists
+   the same song several times (other spellings, scripts or albums, such as "Qeder" and
+   "Qadar - قەدەر") and only some entries carry lyrics, so 7x Lyrics checks the song's other entries too.
 3. **[LRCLIB](https://lrclib.net)**, the open lyrics database.
-4. **[LyricsTranslate](https://lyricstranslate.com)** as a last resort for unsynced text, strong
-   for Kurdish songs (found via public artist pages only).
+4. **Text without timing**, when nobody has synced the song: from YouTube Music, LRCLIB or
+   [Genius](https://genius.com). The car scrolls it along with the song, marked "Unsynced lyrics".
+
+The version is chosen by the song's length when it actually plays, so a live cut or a longer album
+version doesn't get another recording's timing. When only another version is synced, its lyrics
+are still used (synced always wins over plain text) and the timing warning offers a nudge.
 
 The next 5 songs in your queue are fetched ahead, so lyrics keep working in tunnels and dead zones.
 
-### Fix timing in seconds
-- **Tap-to-sync** (phone app): for songs nobody has synced lyrics for. The text is pre-filled when
-  any source has it (or paste a LyricsTranslate link); press Start and tap once as each line begins.
-  A **Music break** button marks instrumental parts. Saved on the phone for good.
-- **Per-song nudge** (car screen): lyrics a beat early or late? Shift them in half-second steps;
-  remembered for that song. A warning appears when the playing version's length doesn't match the
-  lyrics' timing.
+### Fix timing and wrong lyrics
+On the car screen, the **Lyrics** button (next to **Video**) opens two controls:
+
+- **Timing**: lyrics a beat early or late? Shift them in quarter-second steps; remembered for that
+  song. A warning also offers this when the playing version's length doesn't match the lyrics.
+- **Other lyrics**: wrong words or wrong version? Step through every version found (other
+  recordings on YouTube Music and LRCLIB), or show none. Remembered for that song.
+
+In the phone app:
+
+- **Timing for all songs**: if every song runs early or late (for example when the car's sound is
+  delayed), shift them all once, in tenths of a second.
+- **Tap-to-sync**: for songs nobody has synced. The text is pre-filled when any source has it (or
+  paste a LyricsTranslate link); press Start and tap once as each line begins. A **Music break**
+  button marks instrumental parts. Pasted `.lrc` lyrics keep their timestamps, and single lines can
+  be fixed later without redoing the song.
+- **Share to LRCLIB** (optional): upload lyrics you synced to LRCLIB's public database, so other
+  people get them too, in 7x Lyrics and other apps. Nothing is sent unless you tap Publish.
+- **Songs without lyrics**: the songs you played that had no synced lyrics, most played first.
 
 ![Timing warning](docs/screenshots/timing-adjust.png)
 
@@ -244,7 +262,7 @@ The DHU allows sideloaded apps that real cars hide, so always confirm in the car
 | Path | What |
 | --- | --- |
 | `source/` | Follows the player's media session, queue and custom actions |
-| `lyrics/` | Sources (YouTube Music, LRCLIB, LyricsTranslate), matching, LRC parsing, caching, break detection |
+| `lyrics/` | Sources (YouTube Music, LRCLIB, Genius, LyricsTranslate links), title matching, version choice, LRC parsing, caching, break detection |
 | `LyricsEngine.kt` | Picks the current line, per-song timing, download-ahead |
 | `car/LyricsRenderer.kt` | Draws the whole car screen |
 | `car/legacy/` | Legacy Android Auto entry point used in real cars; Watch video (`AdFreeVideo.kt`: Invidious, ad skipper) |
@@ -252,6 +270,7 @@ The DHU allows sideloaded apps that real cars hide, so always confirm in the car
 | `update/` | Release check, notification and one-tap update |
 | `SyncEditorActivity.kt` | Tap-to-sync editor |
 | `car/DemoMode.kt` | Debug-only demo songs for screenshots |
+| `src/debug/…/RendererPreviewActivity.kt` | Debug-only: draws the car screen at any size on a phone, without a car |
 
 ---
 

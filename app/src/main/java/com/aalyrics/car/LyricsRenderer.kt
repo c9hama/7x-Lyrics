@@ -60,7 +60,7 @@ import kotlin.math.sin
  *        ⏮   ( ▶ )   ⏭
  */
 class LyricsRenderer(context: Context) : SurfaceCallback {
-    enum class Control { PREVIOUS, PLAY_PAUSE, NEXT, LIKE, DISLIKE, SHUFFLE, REPEAT, EARLIER, LATER, RESET, DONE, ADJUST, DISMISS, VIDEO }
+    enum class Control { PREVIOUS, PLAY_PAUSE, NEXT, LIKE, DISLIKE, SHUFFLE, REPEAT, EARLIER, LATER, RESET, DONE, ADJUST, DISMISS, VIDEO, OPTIONS, OTHER_LYRICS }
 
     /** Called when one of the footer buttons is tapped. */
     var onControl: ((Control) -> Unit)? = null
@@ -189,7 +189,16 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
 
     // Sync adjustment
     private var syncMode = false
+    /** "Lyrics" options row (timing, other lyrics) shown in place of the playback footer. */
+    private var optionsMode = false
     private var offsetMs = 0L
+    /** Per-song plus all-songs adjustment: what the lyrics actually run on. */
+    private var effectiveOffsetMs = 0L
+    /** Unsynced text scrolled along roughly: no sung line, no tapping a line to seek. */
+    private var estimated = false
+    private var sourceLabel = ""
+    private var choice = 0
+    private var choices = 0
     private var timingWarning = false
     private val exitSyncMode = Runnable { setSyncMode(false) }
 
@@ -306,7 +315,7 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
         val starts = lineStarts ?: return
         val lineStart = if (row <= 0) 0L else starts.getOrNull(row - 1) ?: return
         // Land just before the line so it's heard from its start (lines show LEAD_MS early).
-        val target = (lineStart - offsetMs - LyricsEngine.LEAD_MS + 30).coerceIn(0L, max(durationMs, 0L))
+        val target = (lineStart - effectiveOffsetMs - LyricsEngine.LEAD_MS + 30).coerceIn(0L, max(durationMs, 0L))
         seekOverride = target to SystemClock.elapsedRealtime()
         onSeek?.invoke(target)
         manualOffset = 0f
@@ -337,10 +346,18 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
                 likeOverride = !(likeOverride ?: liked ?: false)
                 onControl?.invoke(hit)
             }
-            Control.ADJUST -> setSyncMode(true)
-            Control.DONE -> setSyncMode(false)
+            Control.OPTIONS -> setOptionsMode(true)
+            Control.ADJUST -> {
+                optionsMode = false
+                setSyncMode(true)
+            }
+            Control.DONE -> {
+                optionsMode = false
+                setSyncMode(false)
+            }
             else -> {
                 if (syncMode) setSyncMode(true) // restart the idle timeout
+                if (optionsMode) setOptionsMode(true)
                 onControl?.invoke(hit)
             }
         }
@@ -352,6 +369,15 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
 
     private fun setSyncMode(on: Boolean) {
         syncMode = on
+        if (!on) optionsMode = false
+        main.removeCallbacks(exitSyncMode)
+        if (on) main.postDelayed(exitSyncMode, SYNC_IDLE_MS)
+        requestFrame()
+    }
+
+    private fun setOptionsMode(on: Boolean) {
+        optionsMode = on
+        syncMode = false
         main.removeCallbacks(exitSyncMode)
         if (on) main.postDelayed(exitSyncMode, SYNC_IDLE_MS)
         requestFrame()
@@ -433,6 +459,11 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
         currentRow = if (synced == null) -1 else display.lineIndex + 1
         message = if (synced != null) null else messageFor(display)
         offsetMs = display.offsetMs
+        effectiveOffsetMs = display.totalOffsetMs
+        estimated = display.estimated
+        sourceLabel = display.source
+        choice = display.choice
+        choices = display.choices
         timingWarning = display.timingMayBeOff
 
         val art = source.metadata?.let {
@@ -678,7 +709,7 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
                 val lyricsArea = Rect(area.left, area.top, panel.left, area.bottom)
                 drawPanel(canvas, panel, u)
                 val top = drawWarning(canvas, lyricsArea, u, lyricsArea.top + 14 * u)
-                val footer = if (syncMode) drawSyncFooter(canvas, lyricsArea, u, dt) else drawFooter(canvas, lyricsArea, u, dt, compact = true)
+                val footer = if (syncMode) drawSyncFooter(canvas, lyricsArea, u, dt) else if (optionsMode) drawOptionsFooter(canvas, lyricsArea, u, dt) else drawFooter(canvas, lyricsArea, u, dt, compact = true)
                 animating = footer.animating || animating
                 val bottom = footer.top
                 animating = if (message != null || rows.isEmpty()) {
@@ -689,7 +720,7 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
                 }
             } else {
                 val headerBottom = drawWarning(canvas, area, u, drawHeader(canvas, area, u))
-                val footer = if (syncMode) drawSyncFooter(canvas, area, u, dt) else drawFooter(canvas, area, u, dt)
+                val footer = if (syncMode) drawSyncFooter(canvas, area, u, dt) else if (optionsMode) drawOptionsFooter(canvas, area, u, dt) else drawFooter(canvas, area, u, dt)
                 animating = footer.animating || animating
                 animating = if (message != null || rows.isEmpty()) {
                     drawMessage(canvas, area, headerBottom, footer.top, u)
@@ -935,6 +966,14 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
         drawVideoMark(canvas, bx, by, btn * 0.5f, u)
         val half = max(btn / 2, 24 * u)
         controlBounds[Control.VIDEO] = RectF(bx - half, by - half, bx + half, by + half)
+        // Lyrics options (timing, other lyrics) next to it.
+        val ox = bx + btn + 10 * u
+        fillPaint.color = Color.WHITE
+        fillPaint.alpha = if (pressed == Control.OPTIONS && pressAmount > 0f) 95 else 42
+        canvas.drawCircle(ox, by, btn / 2, fillPaint)
+        drawTuneMark(canvas, ox, by, btn * 0.46f, u)
+        controlBounds[Control.OPTIONS] = RectF(ox - half + 4 * u, by - half, ox + half, by + half)
+        controlBounds[Control.VIDEO]?.right = bx + btn / 2 + 5 * u
         return top + blockHeight + 4 * u
     }
 
@@ -964,8 +1003,51 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
 
     private fun offsetLabel(): String = when {
         offsetMs == 0L -> res.getString(R.string.sync_in_sync)
-        offsetMs > 0 -> res.getString(R.string.sync_shown_earlier, "%.1f".format(offsetMs / 1000f))
-        else -> res.getString(R.string.sync_shown_later, "%.1f".format(-offsetMs / 1000f))
+        offsetMs > 0 -> res.getString(R.string.sync_shown_earlier, seconds(offsetMs))
+        else -> res.getString(R.string.sync_shown_later, seconds(-offsetMs))
+    }
+
+    /** "0.5", "0.25", "1.75": quarter-second steps without trailing noise. */
+    private fun seconds(ms: Long): String = if (ms % 500L == 0L) "%.1f".format(ms / 1000f) else "%.2f".format(ms / 1000f)
+
+    /** Timing / Other lyrics / Done, with a line saying where the lyrics came from. */
+    private fun drawOptionsFooter(canvas: Canvas, area: Rect, u: Float, dt: Float): Footer {
+        if (pressAmount > 0f) pressAmount = max(0f, pressAmount - dt / PRESS_SEC)
+        val texts = arrayOf(res.getString(R.string.options_timing), res.getString(R.string.options_other_lyrics), res.getString(R.string.sync_done))
+        val controls = arrayOf(Control.ADJUST, Control.OTHER_LYRICS, Control.DONE)
+        pillPaint.textSize = 16 * u
+        val pad = 22 * u
+        val gap = 10 * u
+        val widths = FloatArray(texts.size) { pillPaint.measureText(texts[it]) + 2 * pad }
+        var total = widths.sum() + (texts.size - 1) * gap
+        val fit = min(1f, (area.width() - 32 * u) / total)
+        if (fit < 1f) {
+            pillPaint.textSize *= fit
+            for (i in widths.indices) widths[i] *= fit
+            total *= fit
+        }
+        val h = 46 * u
+        val cy = area.bottom - 16 * u - 28 * u
+        var x = area.exactCenterX() - total / 2
+        for (i in widths.indices) {
+            drawPill(canvas, RectF(x, cy - h / 2, x + widths[i], cy + h / 2), texts[i], controls[i], filled = controls[i] == Control.DONE)
+            x += widths[i] + gap
+        }
+        timePaint.textSize = 13 * u
+        timePaint.alpha = 190
+        val hint = TextUtils.ellipsize(sourceHint(), timePaint, area.width() - 32 * u, TextUtils.TruncateAt.END).toString()
+        val hintY = cy - h / 2 - 14 * u
+        canvas.drawText(hint, area.exactCenterX() - timePaint.measureText(hint) / 2, hintY, timePaint)
+        return Footer(hintY + timePaint.ascent() - 10 * u, pressAmount > 0f)
+    }
+
+    private fun sourceHint(): String {
+        val from = when {
+            sourceLabel.isEmpty() -> res.getString(R.string.options_no_lyrics)
+            estimated -> res.getString(R.string.options_unsynced_from, sourceLabel)
+            else -> res.getString(R.string.options_lyrics_from, sourceLabel)
+        }
+        return if (choices > 0) res.getString(R.string.options_choice, from, choice, choices) else from
     }
 
     /** Earlier / [offset · tap to reset] / Later / Done, in place of the playback footer. */
@@ -1011,7 +1093,23 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
 
     /** Dismissable "timing may be off" pill under the header. Returns the new content top. */
     private fun drawWarning(canvas: Canvas, area: Rect, u: Float, top: Float): Float {
-        if (!timingWarning || syncMode || message != null) return top
+        if (estimated && !syncMode && !optionsMode && message == null) {
+            // Unsynced text: say so, since the scrolling is only a guess.
+            pillPaint.textSize = 13 * u
+            val h = 28 * u
+            val text = TextUtils.ellipsize(res.getString(R.string.view_unsynced_scrolling), pillPaint, area.width() - 64 * u, TextUtils.TruncateAt.END).toString()
+            val width = pillPaint.measureText(text) + 28 * u
+            val rect = RectF(area.exactCenterX() - width / 2, top + 2 * u, area.exactCenterX() + width / 2, top + 2 * u + h)
+            fillPaint.shader = null
+            fillPaint.color = Color.WHITE
+            fillPaint.alpha = 36
+            canvas.drawRoundRect(rect, h / 2, h / 2, fillPaint)
+            pillPaint.color = Color.WHITE
+            pillPaint.alpha = 215
+            canvas.drawText(text, rect.left + 14 * u, rect.centerY() - (pillPaint.ascent() + pillPaint.descent()) / 2, pillPaint)
+            return rect.bottom + 4 * u
+        }
+        if (!timingWarning || syncMode || optionsMode || message != null) return top
         pillPaint.textSize = 13.5f * u
         val h = 32 * u
         val adjust = res.getString(R.string.timing_adjust)
@@ -1122,9 +1220,30 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
         if (videoBlock > 0f) {
             val top = y + titleH + artistH + videoGap
             pillPaint.textSize = 14 * u
-            val label = res.getString(R.string.watch_video)
-            val w = min(colW, pillPaint.measureText(label) + videoH * 1.6f)
-            drawVideoPill(canvas, RectF(colL, top, colL + w, top + videoH), label, u)
+            // Two pills side by side: the song's video, and the lyrics options.
+            val video = res.getString(R.string.video_short)
+            val lyrics = res.getString(R.string.lyrics_options)
+            val gapX = 8 * u
+            val each = min((colW - gapX) / 2, max(pillPaint.measureText(video), pillPaint.measureText(lyrics)) + videoH * 1.7f)
+            if (pillPaint.measureText(video) + videoH * 1.3f > each) pillPaint.textSize *= 0.88f
+            drawIconPill(canvas, RectF(colL, top, colL + each, top + videoH), video, u, Control.VIDEO) { cx, cy, size -> drawVideoMark(canvas, cx, cy, size, u) }
+            drawIconPill(canvas, RectF(colL + each + gapX, top, colL + 2 * each + gapX, top + videoH), lyrics, u, Control.OPTIONS) { cx, cy, size -> drawTuneMark(canvas, cx, cy, size * 0.9f, u) }
+        }
+    }
+
+    /** Three sliders: the mark for the lyrics options (timing, other lyrics). */
+    private fun drawTuneMark(canvas: Canvas, cx: Float, cy: Float, size: Float, u: Float) {
+        strokePaint.color = Color.WHITE
+        strokePaint.alpha = 255
+        strokePaint.strokeWidth = 1.8f * u
+        fillPaint.shader = null
+        fillPaint.color = Color.WHITE
+        fillPaint.alpha = 255
+        val knobs = floatArrayOf(0.25f, -0.2f, 0.1f)
+        for (i in 0..2) {
+            val y = cy + (i - 1) * size * 0.34f
+            canvas.drawLine(cx - size / 2, y, cx + size / 2, y, strokePaint)
+            canvas.drawCircle(cx + knobs[i] * size, y, 2.6f * u, fillPaint)
         }
     }
 
@@ -1141,19 +1260,20 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
         drawSymbol(canvas, Symbols.play, cx + width * 0.03f, cy, h * 0.62f, Color.WHITE)
     }
 
-    /** "Watch video" pill: a play mark and a label; opens a YouTube search for this song. */
-    private fun drawVideoPill(canvas: Canvas, rect: RectF, label: String, u: Float) {
-        drawPill(canvas, rect, "", Control.VIDEO, filled = false)
-        val mark = rect.height() * 0.5f
-        val mx = rect.left + rect.height() * 0.66f
-        drawVideoMark(canvas, mx, rect.centerY(), mark, u)
+    /** A pill with a small drawn mark and a label, e.g. "Video" or "Lyrics" under the song details. */
+    private fun drawIconPill(canvas: Canvas, rect: RectF, label: String, u: Float, control: Control, mark: (Float, Float, Float) -> Unit) {
+        drawPill(canvas, rect, "", control, filled = false)
+        val size = rect.height() * 0.5f
+        val textWidth = pillPaint.measureText(label)
+        val left = rect.centerX() - (size + 6 * u + textWidth) / 2
+        mark(left + size / 2, rect.centerY(), size)
         pillPaint.color = Color.WHITE
         pillPaint.alpha = 255
         val baseline = rect.centerY() - (pillPaint.ascent() + pillPaint.descent()) / 2
-        canvas.drawText(label, mx + mark * 0.75f, baseline, pillPaint)
-        // At least 48dp tall to tap, whatever is drawn.
+        canvas.drawText(label, left + size + 6 * u, baseline, pillPaint)
+        // At least 48dp tall to tap, whatever is drawn; pills sit side by side, so no extra width.
         val extra = max(0f, (48 * u - rect.height()) / 2)
-        controlBounds[Control.VIDEO] = RectF(rect).apply { inset(-6f, -extra) }
+        controlBounds[control] = RectF(rect).apply { inset(-3f, -extra) }
     }
 
     /** Previous / play-pause pill / next, centred at ([cx], [cy]); registers their tap areas. */
@@ -1422,7 +1542,8 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
         var animating = false
 
         for (i in emphasis.indices) {
-            val target = if (i == currentRow) 1f else 0f
+            // Unsynced text has no "line being sung": every line stays the same size.
+            val target = if (i == currentRow && !estimated) 1f else 0f
             val e = emphasis[i] + (target - emphasis[i]) * k
             emphasis[i] = if (abs(target - e) < 0.002f) target else e
             if (emphasis[i] != target) animating = true
@@ -1484,7 +1605,8 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
 
             val distance = abs(i - active)
             val follow = (NEIGHBOUR_ALPHA - FALLOFF_ALPHA * (distance - 1)).coerceAtLeast(MIN_ALPHA)
-            val base = follow + (BROWSE_ALPHA - follow).coerceAtLeast(0f) * browseAmount
+            // Unsynced text reads like a page: nearby lines equally clear, as when browsing.
+            val base = if (estimated) (BROWSE_ALPHA + 0.12f - 0.05f * distance).coerceAtLeast(follow) else follow + (BROWSE_ALPHA - follow).coerceAtLeast(0f) * browseAmount
             val centre = lineTop + heights[i] / 2
             val edge = (min(centre - top, bottom - centre) / fadeZone).coerceIn(0f, 1f)
             // Neighbouring lines take the cover's pastel tone; the line being sung blends towards
@@ -1492,7 +1614,7 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
             linePaint.color = CoverTones.blend(toneLight, currentLineColor, emphasis[i])
             val alpha = (base + (1f - base) * emphasis[i]) * edge
             val sweep = sweepProgress(i)
-            if (centre in top..bottom) lineHits += RectF(left, lineTop, left + width, lineTop + heights[i]) to i
+            if (centre in top..bottom && !estimated) lineHits += RectF(left, lineTop, left + width, lineTop + heights[i]) to i
 
             canvas.save()
             canvas.translate(left, lineTop)
@@ -1516,11 +1638,11 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
 
     /** Sung fraction of the current lyric row, or null when it shouldn't sweep (notes, other rows). */
     private fun sweepProgress(row: Int): Float? {
-        if (!karaoke || row != currentRow || rows.getOrNull(row) == MUSIC_NOTE) return null
+        if (!karaoke || estimated || row != currentRow || rows.getOrNull(row) == MUSIC_NOTE) return null
         val starts = lineStarts ?: return null
         val line = row - 1 // row 0 is the intro note
         val start = starts.getOrNull(line) ?: return null
-        val position = positionNow() + LyricsEngine.LEAD_MS + offsetMs
+        val position = positionNow() + LyricsEngine.LEAD_MS + effectiveOffsetMs
         return SweepEstimate.progress(rows[row], start, starts.getOrNull(line + 1), position)
     }
 

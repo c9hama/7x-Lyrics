@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Debug builds only: draws the car screen at any size without a car (see the class). -->
+        <activity
+            android:name="com.aalyrics.car.RendererPreviewActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:screenOrientation="landscape" />
+    </application>
+</manifest>

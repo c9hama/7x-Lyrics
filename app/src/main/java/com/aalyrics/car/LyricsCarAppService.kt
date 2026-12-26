@@ -61,10 +61,11 @@ private class LyricsSession : Session() {
                 LyricsRenderer.Control.LATER -> LyricsEngine.nudge(-LyricsEngine.SYNC_STEP_MS)
                 LyricsRenderer.Control.RESET -> LyricsEngine.resetOffset()
                 LyricsRenderer.Control.DISMISS -> LyricsEngine.dismissTimingWarning()
+                LyricsRenderer.Control.OTHER_LYRICS -> LyricsEngine.otherLyrics()
                 LyricsRenderer.Control.VIDEO ->
                     CarToast.makeText(carContext, R.string.video_needs_full_app, CarToast.LENGTH_LONG).show()
                 // Handled inside the renderer (show/hide the sync controls).
-                LyricsRenderer.Control.ADJUST, LyricsRenderer.Control.DONE -> Unit
+                LyricsRenderer.Control.ADJUST, LyricsRenderer.Control.DONE, LyricsRenderer.Control.OPTIONS -> Unit
             }
         }
         renderer.onSeek = { positionMs -> NowPlayingTracker.state.value.controller?.transportControls?.seekTo(positionMs) }

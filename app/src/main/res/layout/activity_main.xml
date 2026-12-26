@@ -123,6 +123,21 @@
             android:text="@string/sync_editor_open_hint"
             android:textSize="13sp" />
 
+        <Button
+            android:id="@+id/other_lyrics"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="@string/other_lyrics_button" />
+
+        <Button
+            android:id="@+id/missing_list"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/missing_button" />
+
         <LinearLayout
             android:id="@+id/warning_row"
             android:layout_width="match_parent"
@@ -273,6 +288,47 @@
             android:layout_marginTop="8dp"
             android:text="@string/moving_background_title"
             android:textSize="16sp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="@string/global_timing_title"
+            android:textSize="16sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/global_later"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/sync_later" />
+
+            <TextView
+                android:id="@+id/global_value"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:textSize="16sp" />
+
+            <Button
+                android:id="@+id/global_earlier"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/sync_earlier" />
+        </LinearLayout>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:alpha="0.6"
+            android:text="@string/global_timing_summary"
+            android:textSize="13sp" />
 
         <Button
             android:id="@+id/aa_install"

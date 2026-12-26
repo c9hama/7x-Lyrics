@@ -15,6 +15,7 @@ import android.os.SystemClock
 import android.util.Log
 import com.aalyrics.LyricsEngine
 import com.aalyrics.R
+import com.aalyrics.lyrics.EstimatedTiming
 import com.aalyrics.lyrics.LrcParser
 import com.aalyrics.lyrics.LyricLine
 import com.aalyrics.lyrics.Lyrics
@@ -28,7 +29,7 @@ import java.io.File
 /**
  * Made-up songs (original lyrics, generated covers) for README screenshots, so no real lyrics
  * or artwork end up in the repository. Debug builds only, switched on by a file:
- *   adb shell run-as com.aalyrics.view sh -c 'echo en > files/demo'   (en | ar | sync)
+ *   adb shell run-as com.aalyrics.view sh -c 'echo en > files/demo'   (en | ar | sync | plain)
  *   adb shell run-as com.aalyrics.view rm files/demo
  */
 object DemoMode {
@@ -62,6 +63,18 @@ object DemoMode {
             [00:52.00]خلّي الأغاني تقرّب المسافة
             [00:56.50]نرجع للبيت مع أول ضوء
             [01:01.00]والطريق يحفظ كل الحكايات
+            """.trimIndent()
+        ),
+        "plain" to Song(
+            "Paper Boats", "The Examples", 214_000, 71_000, 212f, """
+            [00:58.00]We folded every letter into paper boats
+            [01:03.50]And let the river carry what we never wrote
+            [01:09.00]Hold on, the current knows the way
+            [01:13.50]Paper boats, paper boats, drifting into day
+            [01:18.50]Every word we couldn't say
+            [01:22.00]Floating somewhere far away
+            [01:26.00]Ink on the water, ink on the sky
+            [01:31.00]Folding the summer into a goodbye
             """.trimIndent()
         ),
         "sync" to Song(
@@ -129,10 +142,13 @@ object DemoMode {
         val source = NowPlayingTracker.Source(listening = true, metadata = metadata, playback = playback)
         // "sync": lyrics timed for a recording 6s shorter, so the timing warning shows.
         val sourceDuration = if (key == "sync") song.durationMs - 6_000 else song.durationMs
+        // "plain": the same words without timing, spread over the song as unsynced text is.
+        val shown = if (key == "plain") EstimatedTiming.spread(lines.joinToString("\n") { it.text }, song.durationMs) else lines
         val display = LyricsEngine.Display(
             track = LyricsEngine.Track(song.title, song.artist, song.durationMs),
-            status = LyricsEngine.Status.Ready(Lyrics.Synced(lines, sourceDuration)),
-            lineIndex = LrcParser.indexAt(lines, position + LyricsEngine.LEAD_MS),
+            status = LyricsEngine.Status.Ready(Lyrics.Synced(shown, sourceDuration, estimated = key == "plain")),
+            lineIndex = LrcParser.indexAt(shown, position + LyricsEngine.LEAD_MS),
+            source = if (key == "plain") "Genius" else "YouTube Music",
         )
         return source to display
     }

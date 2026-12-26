@@ -5,7 +5,10 @@ import android.media.MediaMetadata
 import android.media.session.PlaybackState
 import android.os.SystemClock
 import android.util.Log
+import com.aalyrics.lyrics.EstimatedTiming
+import com.aalyrics.lyrics.Found
 import com.aalyrics.lyrics.InstrumentalBreaks
+import com.aalyrics.lyrics.MissLog
 import com.aalyrics.lyrics.LrcLibHttpException
 import com.aalyrics.lyrics.LrcParser
 import com.aalyrics.lyrics.Lyrics
@@ -37,6 +40,7 @@ object LyricsEngine {
     private const val RETRY_DELAY_MS = 15_000L
     private const val MAX_ATTEMPTS = 3
     private const val MAX_OFFSET_MS = 30_000L
+    private const val INCOMPLETE_WAIT_MS = 2_000L
 
     /** How many upcoming queue songs to fetch ahead, for stretches without signal. */
     private const val PREFETCH_COUNT = 5
@@ -45,7 +49,7 @@ object LyricsEngine {
     /** Let the playing song's own lookup go first after a track change. */
     private const val PREFETCH_START_DELAY_MS = 4_000L
 
-    data class Track(val title: String, val artist: String, val durationMs: Long)
+    data class Track(val title: String, val artist: String, val durationMs: Long, val album: String = "")
 
     sealed interface Status {
         data object Idle : Status
@@ -64,7 +68,19 @@ object LyricsEngine {
         val lineIndex: Int = -1,
         val offsetMs: Long = 0L,
         val warningDismissed: Boolean = false,
+        /** The "all songs" timing setting, added on top of [offsetMs]. */
+        val globalOffsetMs: Long = 0L,
+        /** Where the lyrics came from ("YouTube Music", "LRCLIB", "Your sync"...), and that choice's id. */
+        val source: String = "",
+        val sourceId: String = "",
+        /** Position among the known versions once "Other lyrics" was used (1-based), else 0. */
+        val choice: Int = 0,
+        val choices: Int = 0,
     ) {
+        val totalOffsetMs: Long get() = offsetMs + globalOffsetMs
+        /** Unsynced text spread over the song: fine to read along, not timed line by line. */
+        val estimated: Boolean get() = synced?.estimated == true
+
         private val synced get() = (status as? Status.Ready)?.lyrics as? Lyrics.Synced
         private val lines get() = synced?.lines
         val currentLine: String? get() = lines?.getOrNull(lineIndex)?.text?.ifBlank { "♪" }
@@ -78,6 +94,7 @@ object LyricsEngine {
          */
         val timingMayBeOff: Boolean
             get() {
+                if (estimated) return false
                 val source = synced?.sourceDurationMs ?: return false
                 val playing = track?.durationMs ?: return false
                 if (warningDismissed || offsetMs != 0L || source <= 0 || playing <= 0) return false
@@ -85,7 +102,7 @@ object LyricsEngine {
             }
     }
 
-    const val SYNC_STEP_MS = 500L
+    const val SYNC_STEP_MS = 250L
     private const val LENGTH_MISMATCH_MS = 2_000L
     private const val PREFETCH_TAG = "LyricsPrefetch"
 
@@ -98,6 +115,12 @@ object LyricsEngine {
     /** Shared with the tap-to-sync editor, which saves the user's own lyrics through it. */
     lateinit var repository: LyricsRepository
         private set
+    lateinit var missing: MissLog
+        private set
+    /** Versions found for the current song by "Other lyrics" (looked up on first use). */
+    private var alternatives: List<Found>? = null
+    private var alternativesKey = ""
+    private var cycling = false
     /** The playing song's lookup is running; prefetching waits so it never competes. */
     @Volatile private var foregroundLookup = false
 
@@ -108,32 +131,57 @@ object LyricsEngine {
         val repo = LyricsRepository(context.applicationContext)
         repository = repo
         settings = SyncSettings(context.applicationContext)
+        missing = MissLog(context.applicationContext)
+        AppSettings.load(context.applicationContext)
+        scope.launch { AppSettings.globalOffsetMs.collect { g -> _display.update { it.copy(globalOffsetMs = g) } } }
 
         scope.launch {
             NowPlayingTracker.state
                 .map { it.metadata?.toTrack() }
-                .distinctUntilChanged { a, b -> a?.title == b?.title && a?.artist == b?.artist }
+                // The length is part of it: it often arrives late, and it decides which version's timing fits.
+                .distinctUntilChanged { a, b -> a?.title == b?.title && a?.artist == b?.artist && (a?.durationMs ?: 0L) / 1000 == (b?.durationMs ?: 0L) / 1000 }
                 .collectLatest { track ->
                     if (track == null) {
-                        _display.value = Display()
+                        _display.value = Display(globalOffsetMs = AppSettings.globalOffsetMs.value)
                         return@collectLatest
                     }
                     val key = SyncSettings.keyFor(track.title, track.artist)
-                    val offset = settings.offsetMs(key)
-                    val dismissed = settings.isWarningDismissed(key)
-                    _display.value = Display(track, Status.Loading, offsetMs = offset, warningDismissed = dismissed)
-                    delay(400) // duration often arrives a moment after the title
-                    val latest = NowPlayingTracker.state.value.metadata?.toTrack() ?: track
+                    val sameSong = _display.value.track?.let { it.title == track.title && it.artist == track.artist } == true
+                    if (!sameSong) {
+                        alternatives = null
+                        _display.value = Display(
+                            track, Status.Loading, offsetMs = settings.offsetMs(key), warningDismissed = settings.isWarningDismissed(key),
+                            globalOffsetMs = AppSettings.globalOffsetMs.value,
+                        )
+                        delay(400) // duration often arrives a moment after the title
+                        // YouTube Music can publish the title first and the artist and length a little later.
+                        // Looking up half a song matches the wrong one, so give the rest a moment to arrive
+                        // (a fuller update restarts this block).
+                        if (track.artist.isBlank() || track.durationMs <= 0) delay(INCOMPLETE_WAIT_MS)
+                    }
+                    // Same song, new length: check the version again quietly, keeping what's on screen meanwhile.
+                    val latest = NowPlayingTracker.state.value.metadata?.toTrack()
+                        ?.takeIf { it.title == track.title && it.artist == track.artist } ?: track
                     repeat(MAX_ATTEMPTS) { attempt ->
                         foregroundLookup = true
+                        var found: Found? = null
                         val status = try {
-                            Status.Ready(repo.find(latest.title, latest.artist, latest.durationMs).withBreaks())
+                            found = repo.find(latest.title, latest.artist, latest.durationMs, latest.album, settings.pick(key))
+                            Status.Ready(present(found.lyrics, latest))
                         } catch (e: Exception) {
                             Status.Failed(e.message ?: "Network error")
                         } finally {
                             foregroundLookup = false
                         }
-                        _display.update { it.copy(track = latest, status = status, lineIndex = -1) }
+                        _display.update {
+                            when {
+                                // A failed re-check must not wipe lyrics that are already showing.
+                                status is Status.Failed && sameSong && it.status is Status.Ready -> it.copy(track = latest)
+                                it.status == status -> it.copy(track = latest, source = found?.source.orEmpty(), sourceId = found?.id.orEmpty())
+                                else -> it.copy(track = latest, status = status, lineIndex = -1, source = found?.source.orEmpty(), sourceId = found?.id.orEmpty())
+                            }
+                        }
+                        found?.let { noteMissing(latest, it, countPlay = !sameSong && attempt == 0) }
                         if (status is Status.Ready || attempt == MAX_ATTEMPTS - 1) return@collectLatest
                         delay(RETRY_DELAY_MS)
                     }
@@ -146,7 +194,7 @@ object LyricsEngine {
             combine(
                 NowPlayingTracker.state.map { it.playback },
                 _display.map { it.status }.distinctUntilChanged(),
-                _display.map { it.offsetMs }.distinctUntilChanged(),
+                _display.map { it.totalOffsetMs }.distinctUntilChanged(),
                 ::Triple,
             ).collectLatest { (playback, status, offset) -> followLines(playback, status, offset) }
         }
@@ -197,21 +245,90 @@ object LyricsEngine {
     /** Shifts the current song's lyrics; positive shows them earlier. Saved for next time. */
     fun nudge(deltaMs: Long) = setOffset(_display.value.offsetMs + deltaMs)
 
-    /** Adds ♪ lines at long instrumental gaps that the lyrics don't mark themselves. */
-    private fun Lyrics.withBreaks(): Lyrics =
-        if (this is Lyrics.Synced) copy(lines = InstrumentalBreaks.insert(lines)) else this
+    /**
+     * Lyrics as they are shown: ♪ lines added at long instrumental gaps unless the source marks
+     * its own breaks, and unsynced text spread over the song so the car can scroll it along.
+     */
+    private fun present(lyrics: Lyrics, track: Track): Lyrics = when (lyrics) {
+        is Lyrics.Synced -> {
+            val marksBreaks = lyrics.lines.size > 2 && lyrics.lines.subList(1, lyrics.lines.size - 1).any { it.text.isBlank() }
+            if (marksBreaks || lyrics.estimated) lyrics else lyrics.copy(lines = InstrumentalBreaks.insert(lyrics.lines))
+        }
+        is Lyrics.Plain -> EstimatedTiming.spread(lyrics.text, track.durationMs).takeIf { it.isNotEmpty() }
+            ?.let { Lyrics.Synced(it, track.durationMs, estimated = true) } ?: lyrics
+        else -> lyrics
+    }
+
+    /** Keeps the phone's "songs without lyrics" list up to date for the song being played. */
+    private suspend fun noteMissing(track: Track, found: Found, countPlay: Boolean) = withContext(Dispatchers.IO) {
+        runCatching {
+            when (found.lyrics) {
+                is Lyrics.Synced, Lyrics.Instrumental -> missing.remove(track.title, track.artist)
+                is Lyrics.Plain -> if (countPlay) missing.record(track.title, track.artist, hasText = true)
+                Lyrics.NotFound -> if (countPlay && found.id != LyricsRepository.PICK_NONE) missing.record(track.title, track.artist, hasText = false)
+            }
+        }
+    }
 
     /** Looks the current song's lyrics up again (e.g. after the user saved their own). */
     fun reload() {
         val track = _display.value.track ?: return
         if (!::repository.isInitialized) return
+        val key = SyncSettings.keyFor(track.title, track.artist)
+        alternatives = null
         scope.launch {
+            var found: Found? = null
             val status = try {
-                Status.Ready(repository.find(track.title, track.artist, track.durationMs).withBreaks())
+                found = repository.find(track.title, track.artist, track.durationMs, track.album, settings.pick(key))
+                Status.Ready(present(found.lyrics, track))
             } catch (e: Exception) {
                 Status.Failed(e.message ?: "Network error")
             }
-            _display.update { it.copy(status = status, lineIndex = -1) }
+            _display.update { it.copy(status = status, lineIndex = -1, source = found?.source.orEmpty(), sourceId = found?.id.orEmpty(), choice = 0, choices = 0) }
+            found?.let { noteMissing(track, it, countPlay = false) }
+        }
+    }
+
+    /** The user saved their own lyrics for the current song: they win over any earlier pick. */
+    fun useOwnLyrics() {
+        val track = _display.value.track ?: return
+        if (::settings.isInitialized) settings.setPick(SyncSettings.keyFor(track.title, track.artist), null)
+        reload()
+    }
+
+    /**
+     * "Other lyrics": switches the current song to the next known version (other recordings and
+     * sources, then none), and remembers the choice for this song.
+     */
+    fun otherLyrics() {
+        val track = _display.value.track ?: return
+        if (!::repository.isInitialized || cycling) return
+        val key = SyncSettings.keyFor(track.title, track.artist)
+        cycling = true
+        scope.launch {
+            try {
+                val list = alternatives?.takeIf { alternativesKey == key }
+                    ?: repository.alternatives(track.title, track.artist, track.durationMs, track.album).also {
+                        alternatives = it
+                        alternativesKey = key
+                    }
+                if (_display.value.track?.let { SyncSettings.keyFor(it.title, it.artist) } != key) return@launch
+                // Nothing else is known for this song: leave it as it is (and don't hide lyrics that may appear later).
+                if (list.none { it.id != LyricsRepository.PICK_NONE }) {
+                    _display.update { it.copy(choice = 0, choices = 0) }
+                    return@launch
+                }
+                val index = (list.indexOfFirst { it.id == _display.value.sourceId } + 1).mod(list.size)
+                val next = list[index]
+                settings.setPick(key, next.id)
+                _display.update {
+                    it.copy(status = Status.Ready(present(next.lyrics, track)), lineIndex = -1, source = next.source, sourceId = next.id, choice = index + 1, choices = list.size)
+                }
+            } catch (e: Exception) {
+                CrashLog.record("other lyrics", e)
+            } finally {
+                cycling = false
+            }
         }
     }
 
@@ -240,7 +357,7 @@ object LyricsEngine {
         }
         val speed = playback.playbackSpeed.takeIf { it > 0f } ?: 1f
         while (true) {
-            val position = positionNow(playback) + LEAD_MS + offsetMs
+            val position = positionNow(playback) + LEAD_MS + offsetMs // per-song and all-songs adjustments together
             val index = LrcParser.indexAt(lines, position)
             setLine(index)
             if (playback.state != PlaybackState.STATE_PLAYING) return
@@ -265,6 +382,6 @@ object LyricsEngine {
             ?: getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)
             ?: getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE)
             ?: ""
-        return Track(title, artist, getLong(MediaMetadata.METADATA_KEY_DURATION))
+        return Track(title, artist, getLong(MediaMetadata.METADATA_KEY_DURATION), getString(MediaMetadata.METADATA_KEY_ALBUM).orEmpty())
     }
 }

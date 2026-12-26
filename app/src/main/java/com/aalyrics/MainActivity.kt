@@ -87,6 +87,21 @@ class MainActivity : ComponentActivity() {
         findViewById<Button>(R.id.sync_earlier).setOnClickListener { LyricsEngine.nudge(LyricsEngine.SYNC_STEP_MS) }
         findViewById<Button>(R.id.sync_later).setOnClickListener { LyricsEngine.nudge(-LyricsEngine.SYNC_STEP_MS) }
         findViewById<Button>(R.id.sync_reset).setOnClickListener { LyricsEngine.resetOffset() }
+        findViewById<Button>(R.id.other_lyrics).setOnClickListener { LyricsEngine.otherLyrics() }
+        findViewById<Button>(R.id.missing_list).setOnClickListener { startActivity(Intent(this, MissingLyricsActivity::class.java)) }
+        val globalValue = findViewById<TextView>(R.id.global_value)
+        fun moveAll(deltaMs: Long) = AppSettings.setGlobalOffsetMs(this, AppSettings.globalOffsetMs.value + deltaMs)
+        findViewById<Button>(R.id.global_earlier).setOnClickListener { moveAll(AppSettings.GLOBAL_OFFSET_STEP_MS) }
+        findViewById<Button>(R.id.global_later).setOnClickListener { moveAll(-AppSettings.GLOBAL_OFFSET_STEP_MS) }
+        lifecycleScope.launch {
+            AppSettings.globalOffsetMs.collect { ms ->
+                globalValue.text = when {
+                    ms == 0L -> getString(R.string.global_timing_none)
+                    ms > 0 -> getString(R.string.sync_shown_earlier, "%.1f".format(ms / 1000f))
+                    else -> getString(R.string.sync_shown_later, "%.1f".format(-ms / 1000f))
+                }
+            }
+        }
 
         LyricsEngine.start(this)
         lifecycleScope.launch {
@@ -224,7 +239,13 @@ class MainActivity : ComponentActivity() {
             LyricsEngine.Status.Loading -> getString(R.string.status_loading)
             is LyricsEngine.Status.Failed -> getString(R.string.status_failed) + " (${s.message})"
             is LyricsEngine.Status.Ready -> when (s.lyrics) {
-                is Lyrics.Synced -> getString(R.string.status_synced, s.lyrics.lines.size)
+                is Lyrics.Synced -> when {
+                    s.lyrics.estimated -> getString(R.string.status_estimated, display.source)
+                    display.source.isNotEmpty() && display.choices > 0 ->
+                        getString(R.string.options_choice, getString(R.string.status_synced_from, s.lyrics.lines.size, display.source), display.choice, display.choices)
+                    display.source.isNotEmpty() -> getString(R.string.status_synced_from, s.lyrics.lines.size, display.source)
+                    else -> getString(R.string.status_synced, s.lyrics.lines.size)
+                }
                 is Lyrics.Plain -> getString(R.string.status_unsynced)
                 Lyrics.Instrumental -> getString(R.string.status_instrumental)
                 Lyrics.NotFound -> getString(R.string.status_not_found)
@@ -234,9 +255,10 @@ class MainActivity : ComponentActivity() {
         next.text = display.nextLine.orEmpty()
 
         val hasSynced = (display.status as? LyricsEngine.Status.Ready)?.lyrics is Lyrics.Synced
+        findViewById<View>(R.id.other_lyrics).visibility = if (display.track != null) View.VISIBLE else View.GONE
         warningRow.visibility = if (display.timingMayBeOff) View.VISIBLE else View.GONE
         syncSection.visibility = if (hasSynced) View.VISIBLE else View.GONE
-        val seconds = "%.1f".format(kotlin.math.abs(display.offsetMs) / 1000f)
+        val seconds = kotlin.math.abs(display.offsetMs).let { if (it % 500L == 0L) "%.1f".format(it / 1000f) else "%.2f".format(it / 1000f) }
         syncValue.text = when {
             display.offsetMs == 0L -> getString(R.string.sync_in_sync)
             display.offsetMs > 0 -> getString(R.string.sync_shown_earlier, seconds)

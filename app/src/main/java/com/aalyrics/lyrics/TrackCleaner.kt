@@ -40,6 +40,24 @@ object TrackCleaner {
         return out.filter { it.title.isNotBlank() }
     }
 
+    private val TIGHT_DASH = Regex("""(?<=\S)-(?=\S)""")
+
+    /**
+     * [queries] plus other spellings of the same title: "Artist-Song" written without spaces,
+     * and each side of two-script titles such as "Qadar - قەدەر".
+     */
+    fun variants(rawTitle: String, rawArtist: String): List<Query> {
+        val title = cleanTitle(rawTitle)
+        val artist = cleanArtist(rawArtist)
+        val out = linkedSetOf<Query>()
+        val tight = title.split(TIGHT_DASH, limit = 2)
+        if (tight.size == 2 && artist.isNotBlank() && sameArtist(tight[0], artist)) out += Query(tight[1].trim(), artist)
+        out += queries(rawTitle, rawArtist)
+        val sides = title.split(DASH)
+        if (sides.size >= 2) sides.forEach { side -> if (!sameArtist(side, artist)) out += Query(side.trim(), artist) }
+        return out.filter { it.title.isNotBlank() }
+    }
+
     fun cleanTitle(raw: String): String {
         var s = raw
         s = BRACKETED.replace(s) { m -> if (NOISE_WORDS.containsMatchIn(m.groupValues[1])) "" else m.value }
