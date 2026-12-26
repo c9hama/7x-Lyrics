@@ -135,21 +135,25 @@ adb shell dumpsys package com.aalyrics.view | grep installerPackageName
 `installerPackageName=com.android.vending` is what the car needs. Anything else (usually
 `com.google.android.packageinstaller`) means the car will hide the app. Fix it with one of these:
 
-1. **Shizuku + KingInstaller (no computer).** Install [Shizuku](https://shizuku.rikka.app/)
+1. **Built in, with Shizuku (no computer, from 0.0.8).** Install [Shizuku](https://shizuku.rikka.app/),
+   start it with wireless debugging, then tap **Install for Android Auto** in 7x Lyrics and allow
+   7x Lyrics in Shizuku's prompt. The app reinstalls itself as the shell would (like
+   `adb install -i com.android.vending`), and its in-app updates do the same while Shizuku runs.
+2. **Shizuku + KingInstaller.** Install [Shizuku](https://shizuku.rikka.app/)
    and start it with wireless debugging, then install the 7x Lyrics APK with KingInstaller's
    **Shizuku** method and the Play Store as installer. On a Galaxy S24 this worked where the
    classic method didn't (thanks to [@4jchen](https://github.com/c9hama/7x-Lyrics/issues/4)).
-2. **adb (with a computer).** Download the APK from [Releases](../../releases), then:
+3. **adb (with a computer).** Download the APK from [Releases](../../releases), then:
 
    ```sh
-   adb install -i com.android.vending -r 7x-Lyrics-0.0.7.apk
+   adb install -i com.android.vending -r 7x-Lyrics-0.0.8.apk
    ```
 
    (Thanks to [@deffan10](https://github.com/c9hama/7x-Lyrics/discussions/3).)
 
-Reconnect to the car afterwards. On these phones, repeat the fix after each update, because an
-update installed from inside the app goes through the same Android installer. A built-in Shizuku
-install is planned so this happens automatically.
+Reconnect to the car afterwards. Without Shizuku running, an update installed from inside the app
+goes through Android's installer again, so repeat the fix after updating (or keep Shizuku running
+and let the built-in install handle it).
 
 Also check that Android Auto's **Unknown sources** developer setting is on (step 4 above), and on
 Samsung that **Auto Blocker** is off.

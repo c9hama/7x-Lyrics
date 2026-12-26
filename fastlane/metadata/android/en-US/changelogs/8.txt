@@ -1,0 +1,1 @@
+Built-in fix for cars hiding the app on Samsung, Xiaomi/HyperOS and Pixel (Android 17): with Shizuku running, Install for Android Auto and in-app updates record the Play Store as installer. The phone app shows which installer Android recorded.

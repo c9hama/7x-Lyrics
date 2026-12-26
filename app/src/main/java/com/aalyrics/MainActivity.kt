@@ -164,7 +164,8 @@ class MainActivity : ComponentActivity() {
     /** One tap: download the release APK and hand it to Android's installer. */
     private fun startUpdate() {
         val release = pendingRelease ?: return
-        if (!AutoInstaller.canInstall(this)) return // Android asks once to allow installing apps
+        // Android asks once to allow installing apps, unless Shizuku does the install.
+        if (!ShizukuInstaller.running() && !AutoInstaller.canInstall(this)) return
         val button = findViewById<Button>(R.id.update_button)
         val status = findViewById<TextView>(R.id.update_status)
         button.isEnabled = false

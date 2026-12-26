@@ -10,8 +10,8 @@ android {
         applicationId = "com.aalyrics.view"
         minSdk = 26
         targetSdk = 36
-        versionCode = 7
-        versionName = "0.0.7"
+        versionCode = 8
+        versionName = "0.0.8"
     }
 
     buildTypes {
@@ -39,6 +39,10 @@ dependencies {
     implementation(files("libs/aauto.aar"))
     implementation("androidx.fragment:fragment-ktx:1.8.5")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+    // Shizuku: installs with the shell's rights so Android records the Play Store as installer
+    // on phones that ignore the normal installer's request (Samsung, Xiaomi, Pixel on Android 17).
+    implementation("dev.rikka.shizuku:api:13.1.5")
+    implementation("dev.rikka.shizuku:provider:13.1.5")
 
     testImplementation("junit:junit:4.13.2")
 }
