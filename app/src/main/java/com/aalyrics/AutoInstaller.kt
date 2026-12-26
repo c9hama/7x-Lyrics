@@ -15,6 +15,17 @@ import java.io.File
 object AutoInstaller {
     private const val PLAY_STORE = "com.android.vending"
 
+    /**
+     * The app Android recorded as this install's installer. Real cars only show the car screen
+     * when it's the Play Store; some phones (Samsung, Xiaomi/HyperOS, Pixel on Android 17)
+     * ignore our request for that, and only adb or Shizuku can set it there.
+     */
+    fun recordedInstaller(context: android.content.Context): String? = runCatching {
+        context.packageManager.getInstallSourceInfo(context.packageName).installingPackageName
+    }.getOrNull()
+
+    fun looksLikePlayStore(context: android.content.Context) = recordedInstaller(context) == PLAY_STORE
+
     fun reinstallForAndroidAuto(activity: Activity) {
         if (!canInstall(activity)) return
         // Our own installed APK, copied somewhere the installer can read via a content URI.

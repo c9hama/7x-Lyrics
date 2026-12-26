@@ -118,6 +118,42 @@ in the phone app) and notifies you. **Update** downloads the new version and ins
 way as "Install for Android Auto", so the car keeps showing the app; tap **Update** on Android's
 screen to finish.
 
+### Car doesn't show 7x Lyrics
+
+Real cars only show sideloaded car apps when Android records the **Play Store** as the app's
+installer. **Install for Android Auto** asks Android for exactly that, but some phones ignore the
+request: reported so far on **Samsung** (Galaxy S24), **Xiaomi / HyperOS** (Poco F6, Android 16)
+and **Pixel on Android 17**. The phone app tells you which installer Android recorded, under the
+**Install for Android Auto** button.
+
+**Check it yourself** (with a computer and `adb`):
+
+```sh
+adb shell dumpsys package com.aalyrics.view | grep installerPackageName
+```
+
+`installerPackageName=com.android.vending` is what the car needs. Anything else (usually
+`com.google.android.packageinstaller`) means the car will hide the app. Fix it with one of these:
+
+1. **Shizuku + KingInstaller (no computer).** Install [Shizuku](https://shizuku.rikka.app/)
+   and start it with wireless debugging, then install the 7x Lyrics APK with KingInstaller's
+   **Shizuku** method and the Play Store as installer. On a Galaxy S24 this worked where the
+   classic method didn't (thanks to [@4jchen](https://github.com/c9hama/7x-Lyrics/issues/4)).
+2. **adb (with a computer).** Download the APK from [Releases](../../releases), then:
+
+   ```sh
+   adb install -i com.android.vending -r 7x-Lyrics-0.0.7.apk
+   ```
+
+   (Thanks to [@deffan10](https://github.com/c9hama/7x-Lyrics/discussions/3).)
+
+Reconnect to the car afterwards. On these phones, repeat the fix after each update, because an
+update installed from inside the app goes through the same Android installer. A built-in Shizuku
+install is planned so this happens automatically.
+
+Also check that Android Auto's **Unknown sources** developer setting is on (step 4 above), and on
+Samsung that **Auto Blocker** is off.
+
 ## How it works
 
 - **Now playing:** reads YouTube Music's media session (title, artist, position, controls)

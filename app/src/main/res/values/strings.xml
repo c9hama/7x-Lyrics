@@ -69,6 +69,10 @@
     <string name="keepalive_title">7x Lyrics is on the car screen</string>
     <string name="keepalive_text">Keeps lyrics updating while your phone is locked</string>
     <string name="aa_install_button">Install for Android Auto</string>
+    <string name="aa_install_ok">✓ Installed as if from the Play Store, so your car should show 7x Lyrics.</string>
+    <string name="aa_install_wrong">⚠ Android recorded \"%1$s\" as the installer, so real cars may hide 7x Lyrics. Some phones (Samsung, Xiaomi/HyperOS, Pixel on Android 17) ignore the button above. Tap here for the fix (Shizuku or adb).</string>
+    <string name="aa_install_unknown">nothing</string>
+    <string name="update_redo_note">If you installed 7x Lyrics with adb or Shizuku, repeat that after updating, or your car may hide the app.</string>
     <string name="aa_install_summary">Reinstalls this app through Android\'s installer so the car shows 7x Lyrics. Use after installing a new version.</string>
     <string name="lyrics_size_title">Lyrics size</string>
     <string name="size_small">Small</string>

@@ -157,7 +157,8 @@ class MainActivity : ComponentActivity() {
         findViewById<View>(R.id.update_card).visibility = View.VISIBLE
         findViewById<TextView>(R.id.update_title).text = getString(R.string.update_available, release.version)
         findViewById<TextView>(R.id.update_notes).text = release.notes
-            .replace(Regex("(?m)^#+\\s*"), "").replace("**", "") // plain text from the Markdown notes
+            .replace(Regex("(?m)^#+\\s*"), "").replace("**", "") + // plain text from the Markdown notes
+            if (AutoInstaller.looksLikePlayStore(this) && AutoInstaller.recordedInstaller(this) != null) "\n\n" + getString(R.string.update_redo_note) else ""
     }
 
     /** One tap: download the release APK and hand it to Android's installer. */
@@ -195,6 +196,22 @@ class MainActivity : ComponentActivity() {
         showLastError()
         val granted = NowPlayingTracker.ensureStarted(this)
         accessCard.visibility = if (granted) View.GONE else View.VISIBLE
+        showInstallerStatus()
+    }
+
+    /** Re-checked on every return, e.g. after "Install for Android Auto" or an update. */
+    private fun showInstallerStatus() {
+        val view = findViewById<TextView>(R.id.aa_install_status)
+        if (AutoInstaller.looksLikePlayStore(this)) {
+            view.text = getString(R.string.aa_install_ok)
+            view.setOnClickListener(null)
+        } else {
+            val installer = AutoInstaller.recordedInstaller(this) ?: getString(R.string.aa_install_unknown)
+            view.text = getString(R.string.aa_install_wrong, installer)
+            view.setOnClickListener {
+                startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(TROUBLESHOOTING_URL)))
+            }
+        }
     }
 
     private fun render(src: NowPlayingTracker.Source, display: LyricsEngine.Display) {
@@ -224,5 +241,9 @@ class MainActivity : ComponentActivity() {
             display.offsetMs > 0 -> getString(R.string.sync_shown_earlier, seconds)
             else -> getString(R.string.sync_shown_later, seconds)
         }
+    }
+
+    private companion object {
+        const val TROUBLESHOOTING_URL = "https://github.com/c9hama/7x-Lyrics#car-doesnt-show-7x-lyrics"
     }
 }
