@@ -1,5 +1,9 @@
 package com.aalyrics.car.legacy
 
+import com.aalyrics.car.ScreenControls
+import com.aalyrics.car.LyricsView
+import com.aalyrics.car.CarLook
+import android.content.res.Configuration
 import android.graphics.Rect
 import android.media.session.PlaybackState
 import android.os.Bundle
@@ -51,6 +55,7 @@ class LegacyLyricsActivity : CarActivity() {
     private lateinit var videoContent: FrameLayout
     private var webView: WebView? = null
     private var fullscreenView: View? = null
+    private var videoBarView: TextView? = null
     private var resumeMusicOnClose = false
     private var videoQuery = ""
     private var videoHost: String? = null // Invidious host in use; null = YouTube
@@ -71,6 +76,7 @@ class LegacyLyricsActivity : CarActivity() {
         renderer.onSeek = { NowPlayingTracker.state.value.controller?.transportControls?.seekTo(it) }
         // No host to ask for a fresh surface here; the SurfaceView recreates its own.
         renderer.onSurfaceLost = {}
+        reportDayNight(resources.configuration)
 
         val view = SurfaceView(this)
         lyricsView = view
@@ -153,6 +159,7 @@ class LegacyLyricsActivity : CarActivity() {
         }
         root.addView(videoLayer, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         setContentView(root)
+        view.post(::floatIfAndroidAutoAllows)
 
         scope.launch {
             // Debug builds can show made-up songs instead (README screenshots); see DemoMode.
@@ -166,6 +173,78 @@ class LegacyLyricsActivity : CarActivity() {
             }
         }
         scope.launch { AppSettings.karaoke.collect(renderer::setKaraoke) }
+    }
+
+    /**
+     * Android Auto's newer look draws the map across the whole screen and floats each app over it,
+     * in a display of its own named after the app. There it shows the map through any see-through
+     * part of the app's window, so the lyrics become a floating card with pill-like corners.
+     * Everywhere else the window stays opaque, as before (see-through parts would come out black).
+     */
+    private fun floatIfAndroidAutoAllows() {
+        val display = runCatching { lyricsView.display?.name }.getOrNull().orEmpty()
+        val ownDisplay = display.startsWith(packageName)
+        android.util.Log.i("CarSurface", "display \"$display\", floating card: $ownDisplay")
+        if (!ownDisplay) return
+        runCatching {
+            // Our own surface, every view between it and the window, and the window itself.
+            lyricsView.holder.setFormat(android.graphics.PixelFormat.TRANSLUCENT)
+            var v: View? = lyricsView
+            while (v != null) {
+                v.background = null
+                v = v.parent as? View
+            }
+            val window = c()
+            window.setFormat(android.graphics.PixelFormat.TRANSLUCENT)
+            window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+            window.decorView.setBackgroundColor(Color.TRANSPARENT)
+            renderer.canFloat = true
+        }.onFailure { CrashLog.record("floating card", it) }
+    }
+
+    /**
+     * Android Auto's own day/night state for the car screen, the one maps follow: by default the
+     * car's light sensor or headlights, or whatever the driver fixed in Android Auto's settings.
+     */
+    private fun reportDayNight(config: Configuration) {
+        val night = CarLook.isNight(config)
+        android.util.Log.i("CarDayNight", "car reports ${if (night) "night" else "day"} (uiMode=0x${Integer.toHexString(config.uiMode)})")
+        renderer.setCarNight(night)
+        styleVideoBar(config)
+    }
+
+    /** The "Back to lyrics" bar follows the same look as the lyrics. */
+    private fun styleVideoBar(config: Configuration = resources.configuration) {
+        val bar = videoBarView ?: return
+        val light = CarLook.isLight(this, config)
+        bar.setTextColor(if (light) INK else Color.WHITE)
+        bar.setBackgroundColor(if (light) Color.rgb(0xF4, 0xF6, 0xFA) else INK)
+    }
+
+    /**
+     * The car's back button: leave a full-screen video, go back from a video to the results,
+     * close the video, or close the timing/lyrics options. Otherwise it leaves the app as usual.
+     */
+    override fun onBackPressed() {
+        val web = webView
+        val did = when {
+            fullscreenView != null -> { hideFullscreen(); "left full-screen video" }
+            videoLayer.visibility == View.VISIBLE -> {
+                val history = web?.copyBackForwardList()
+                val previous = history?.takeIf { it.currentIndex > 0 }?.getItemAtIndex(history.currentIndex - 1)?.url
+                // Before the results there is only our own loading page: nothing to go back to.
+                if (web != null && previous != null && previous.startsWith("http")) { web.goBack(); "video: back a page" }
+                else { closeVideo(); "closed the video" }
+            }
+            renderer.closeOverlay() -> "closed the options row"
+            else -> { super.onBackPressed(); "left to Android Auto" }
+        }
+        android.util.Log.i("CarBack", "lyrics: $did")
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        reportDayNight(newConfig)
     }
 
     /** Full screen: hide the SDK's title bar and menu button (as Fermata does). */
@@ -182,27 +261,13 @@ class LegacyLyricsActivity : CarActivity() {
     override fun onStart() {
         super.onStart()
         hideCarChrome()
+        reportDayNight(resources.configuration)
+        LyricsView.setOnCar(true)
     }
 
     private fun handleControl(control: LyricsRenderer.Control) {
-        val controls = NowPlayingTracker.state.value.controller?.transportControls
-        val playing = NowPlayingTracker.state.value.let { it.playback.wantsToPlay || it.loading }
-        when (control) {
-            LyricsRenderer.Control.PREVIOUS -> { NowPlayingTracker.noteSkipRequested(); controls?.skipToPrevious() }
-            LyricsRenderer.Control.PLAY_PAUSE -> if (playing) { NowPlayingTracker.notePauseRequested(); controls?.pause() } else controls?.play()
-            LyricsRenderer.Control.NEXT -> { NowPlayingTracker.noteSkipRequested(); controls?.skipToNext() }
-            LyricsRenderer.Control.LIKE -> NowPlayingTracker.press(NowPlayingTracker.Toggle.LIKE)
-            LyricsRenderer.Control.DISLIKE -> NowPlayingTracker.press(NowPlayingTracker.Toggle.DISLIKE)
-            LyricsRenderer.Control.SHUFFLE -> NowPlayingTracker.press(NowPlayingTracker.Toggle.SHUFFLE)
-            LyricsRenderer.Control.REPEAT -> NowPlayingTracker.press(NowPlayingTracker.Toggle.REPEAT)
-            LyricsRenderer.Control.EARLIER -> LyricsEngine.nudge(LyricsEngine.SYNC_STEP_MS)
-            LyricsRenderer.Control.LATER -> LyricsEngine.nudge(-LyricsEngine.SYNC_STEP_MS)
-            LyricsRenderer.Control.RESET -> LyricsEngine.resetOffset()
-            LyricsRenderer.Control.DISMISS -> LyricsEngine.dismissTimingWarning()
-            LyricsRenderer.Control.OTHER_LYRICS -> LyricsEngine.otherLyrics()
-            LyricsRenderer.Control.VIDEO -> openVideo()
-            LyricsRenderer.Control.ADJUST, LyricsRenderer.Control.DONE, LyricsRenderer.Control.OPTIONS -> Unit
-        }
+        // Everything but the video is the same wherever the lyrics screen is shown.
+        if (!ScreenControls.handle(control)) openVideo()
     }
 
     // ---- Experimental: watch the song's video on the car screen ----------------------------
@@ -231,6 +296,7 @@ class LegacyLyricsActivity : CarActivity() {
             videoHost = host
             web.loadUrl(host?.let { AdFreeVideo.invidiousSearch(it, videoQuery) } ?: AdFreeVideo.youTubeSearch(videoQuery))
         }
+        styleVideoBar() // the look may have been changed on the phone since the bar was made
         // The lyrics surface draws above the window; hide it so the browser shows.
         lyricsView.visibility = View.GONE
         videoLayer.visibility = View.VISIBLE
@@ -301,12 +367,12 @@ class LegacyLyricsActivity : CarActivity() {
         return TextView(this).apply {
             text = "✕   " + getString(R.string.video_close)
             textSize = 16f
-            setTextColor(Color.WHITE)
             gravity = Gravity.CENTER_VERTICAL
             setPadding((16 * d).toInt(), 0, (16 * d).toInt(), 0)
-            setBackgroundColor(Color.rgb(20, 33, 61)) // 7X ink
             minHeight = (48 * d).toInt()
             setOnClickListener { closeVideo() }
+            videoBarView = this
+            styleVideoBar()
         }
     }
 
@@ -329,6 +395,11 @@ class LegacyLyricsActivity : CarActivity() {
         fullscreenView = null
     }
 
+    override fun onStop() {
+        LyricsView.setOnCar(false)
+        super.onStop()
+    }
+
     override fun onDestroy() {
         webView?.destroy()
         webView = null
@@ -339,6 +410,7 @@ class LegacyLyricsActivity : CarActivity() {
     }
 
     private companion object {
+        val INK = Color.rgb(20, 33, 61) // 7X ink
         const val LOADING_PAGE = "<html><body style='margin:0;background:#000;color:#fff;font-family:sans-serif;" +
             "display:flex;align-items:center;justify-content:center;height:100vh'>Finding an ad-free source…</body></html>"
     }

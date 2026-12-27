@@ -1,5 +1,7 @@
 package com.aalyrics.car.browser
 
+import android.content.res.Configuration
+import com.aalyrics.car.CarLook
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -53,6 +55,15 @@ class BrowserCarActivity : CarActivity() {
     private lateinit var keyboardPanel: LinearLayout
     private lateinit var keyboardField: TextView
     private lateinit var status: TextView
+    private lateinit var root: LinearLayout
+    private lateinit var toolbarView: View
+    private lateinit var keyboard: CarKeyboard
+    /** Text drawn straight on the toolbar or a field: white at night, ink by day. */
+    private val inkTexts = mutableListOf<TextView>()
+    private var light = false
+    private val lookListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == CarLook.KEY_THEME) applyLook(resources.configuration)
+    }
     private var fullscreenView: View? = null
     private var recognizer: SpeechRecognizer? = null
 
@@ -66,11 +77,9 @@ class BrowserCarActivity : CarActivity() {
         CrashLog.install(this)
         hideCarChrome()
 
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(INK)
-        }
-        root.addView(toolbar(), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)))
+        root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        toolbarView = toolbar()
+        root.addView(toolbarView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)))
         content = FrameLayout(this)
         root.addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
@@ -79,14 +88,16 @@ class BrowserCarActivity : CarActivity() {
         keyboardPanel = keyboardPanel()
         content.addView(keyboardPanel, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
         status = TextView(this).apply {
-            setTextColor(Color.WHITE)
             textSize = 18f
             setPadding(dp(20), dp(12), dp(20), dp(12))
-            background = rounded(Color.argb(225, 11, 20, 40), 14f)
             visibility = View.GONE
         }
+        inkTexts += status
         content.addView(status, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
         setContentView(root)
+        light = CarLook.isLight(this, resources.configuration)
+        styleViews()
+        getSharedPreferences(CarLook.PREFS, Context.MODE_PRIVATE).registerOnSharedPreferenceChangeListener(lookListener)
 
         scope.launch { BrowserInput.typed.collect { deliverText(it, submit = true) } }
         showHome()
@@ -98,21 +109,19 @@ class BrowserCarActivity : CarActivity() {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setPadding(dp(6), dp(4), dp(6), dp(4))
-        setBackgroundColor(INK)
         addView(toolButton("‹", "Back") { if (web.canGoBack()) web.goBack() else showHome() })
         addView(toolButton("›", "Forward") { if (web.canGoForward()) web.goForward() })
         addView(toolButton("↻", "Reload") { web.reload() })
         addView(toolButton("⌂", "Home") { showHome() })
         address = TextView(context).apply {
-            setTextColor(Color.WHITE)
             textSize = 16f
             setSingleLine()
             ellipsize = TextUtils.TruncateAt.END
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(14), 0, dp(14), 0)
-            background = rounded(Color.rgb(34, 48, 90), 20f)
             setOnClickListener { openKeyboard(Target.ADDRESS) }
         }
+        inkTexts += address
         addView(address, LinearLayout.LayoutParams(0, dp(42), 1f).apply { setMargins(dp(6), 0, dp(6), 0) })
         addView(toolButton("🎤", "Voice search") { startVoice() })
         addView(toolButton("📱", "Type on phone") { askOnPhone() })
@@ -122,11 +131,60 @@ class BrowserCarActivity : CarActivity() {
         text = label
         contentDescription = description
         textSize = if (label.length > 1) 20f else 26f
-        setTextColor(Color.WHITE)
         gravity = Gravity.CENTER
         typeface = Typeface.DEFAULT_BOLD
         setOnClickListener { onClick() }
         layoutParams = LinearLayout.LayoutParams(dp(50), dp(48))
+        inkTexts += this
+    }
+
+    // ---- Day and night ---------------------------------------------------------------------
+
+    /** Follows the same choice as the lyrics screen: the car's day/night, or always light or dark. */
+    private fun applyLook(config: Configuration) {
+        val wanted = CarLook.isLight(this, config)
+        if (wanted == light) return
+        light = wanted
+        styleViews()
+        // The home page is ours, so it changes too; websites keep their own colours.
+        if (atHome()) loadHome()
+    }
+
+    private fun styleViews() {
+        val bar = if (light) Color.rgb(0xF4, 0xF6, 0xFA) else INK
+        val field = if (light) Color.rgb(0xE1, 0xE6, 0xF0) else Color.rgb(34, 48, 90)
+        root.setBackgroundColor(bar)
+        toolbarView.setBackgroundColor(bar)
+        inkTexts.forEach { it.setTextColor(if (light) INK else Color.WHITE) }
+        address.background = rounded(field, 20f)
+        status.background = rounded(if (light) Color.argb(240, 255, 255, 255) else Color.argb(225, 11, 20, 40), 14f)
+        keyboardPanel.setBackgroundColor(if (light) Color.rgb(0xE9, 0xED, 0xF5) else Color.rgb(11, 20, 40))
+        keyboardField.background = rounded(if (light) Color.WHITE else field, 18f)
+        keyboard.light = light
+    }
+
+    /** The page showing is our own home page (its address reads as blank, so it is tracked here). */
+    private var homeShowing = true
+    private fun atHome() = homeShowing
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        applyLook(newConfig)
+    }
+
+    /**
+     * The car's back button: leave a full-screen video, then the keyboard, then go back a page,
+     * then to the home page; only from there does it leave the browser.
+     */
+    override fun onBackPressed() {
+        val did = when {
+            fullscreenView != null -> { hideFullscreen(); "left full-screen video" }
+            keyboardPanel.visibility == View.VISIBLE -> { closeKeyboard(); "closed the keyboard" }
+            web.canGoBack() -> { web.goBack(); "back a page" }
+            !atHome() -> { showHome(); "home page" }
+            else -> { super.onBackPressed(); "left to Android Auto" }
+        }
+        android.util.Log.i("CarBack", "browser: $did")
     }
 
     // ---- Browser ----------------------------------------------------------------------------
@@ -178,7 +236,8 @@ class BrowserCarActivity : CarActivity() {
 
     private fun onPage(view: WebView, url: String?) {
         val host = url?.let { Uri.parse(it).host }
-        address.text = if (url == null || !url.startsWith("http") || host == HOME_HOST) "Search or type a website" else displayUrl(url)
+        homeShowing = url == null || !url.startsWith("http") || host == HOME_HOST
+        address.text = if (url == null || homeShowing) "Search or type a website" else displayUrl(url)
         // Text boxes on pages open the car keyboard (the phone keyboard can't show here).
         view.evaluateJavascript(FOCUS_JS, null)
         if (host != null && (host == "youtube.com" || host.endsWith(".youtube.com"))) view.evaluateJavascript(AdFreeVideo.AD_SKIP_JS, null)
@@ -239,20 +298,27 @@ class BrowserCarActivity : CarActivity() {
     private fun showHome() {
         hideFullscreen()
         closeKeyboard()
+        loadHome()
+    }
+
+    private fun loadHome() {
         fun esc(s: String) = TextUtils.htmlEncode(s)
+        // Page, text, heading, tile, muted text, recent row.
+        val c = if (light) arrayOf("#F4F6FA", "#14213D", "#A86200", "#FFFFFF", "#5B6785", "#E9EDF5")
+        else arrayOf("#0B1428", "#F4F6FA", "#F5A524", "#22305A", "#9AA6BF", "#152040")
         val recents = recent().joinToString("") { (u, t) ->
             "<a class='r' href='${esc(u)}'><b>${esc(t)}</b><span>${esc(Uri.parse(u).host ?: u)}</span></a>"
         }
         val html = """
 <html><head><meta name='viewport' content='width=device-width,initial-scale=1'><style>
-body{margin:0;background:#0B1428;color:#F4F6FA;font-family:sans-serif;padding:18px 22px}
-h1{font-size:22px;margin:0 0 14px;color:#F5A524}
+body{margin:0;background:${c[0]};color:${c[1]};font-family:sans-serif;padding:18px 22px}
+h1{font-size:22px;margin:0 0 14px;color:${c[2]}}
 .g{display:flex;gap:12px;flex-wrap:wrap}
-.t{flex:1;min-width:120px;background:#22305A;border-radius:16px;padding:16px;color:#fff;text-decoration:none;font-size:18px;font-weight:bold}
-.t small{display:block;font-weight:normal;color:#9AA6BF;font-size:13px;margin-top:4px}
-h2{font-size:15px;color:#9AA6BF;margin:20px 0 8px;font-weight:normal}
-.r{display:block;background:#152040;border-radius:12px;padding:10px 14px;margin-bottom:8px;color:#fff;text-decoration:none}
-.r b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.r span{color:#9AA6BF;font-size:12px}
+.t{flex:1;min-width:120px;background:${c[3]};border-radius:16px;padding:16px;color:${c[1]};text-decoration:none;font-size:18px;font-weight:bold}
+.t small{display:block;font-weight:normal;color:${c[4]};font-size:13px;margin-top:4px}
+h2{font-size:15px;color:${c[4]};margin:20px 0 8px;font-weight:normal}
+.r{display:block;background:${c[5]};border-radius:12px;padding:10px 14px;margin-bottom:8px;color:${c[1]};text-decoration:none}
+.r b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.r span{color:${c[4]};font-size:12px}
 </style></head><body>
 <h1>7x Browser</h1>
 <div class='g'>
@@ -277,25 +343,23 @@ ${if (recents.isNotEmpty()) "<h2>Recent</h2>$recents" else ""}
     private fun keyboardPanel(): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         visibility = View.GONE
-        setBackgroundColor(Color.rgb(11, 20, 40))
         val bar = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(10), dp(6), dp(6), 0)
         }
         keyboardField = TextView(context).apply {
-            setTextColor(Color.WHITE)
             textSize = 18f
             setSingleLine()
             ellipsize = TextUtils.TruncateAt.START
             setPadding(dp(14), 0, dp(14), 0)
             gravity = Gravity.CENTER_VERTICAL
-            background = rounded(Color.rgb(34, 48, 90), 18f)
         }
+        inkTexts += keyboardField
         bar.addView(keyboardField, LinearLayout.LayoutParams(0, dp(40), 1f))
         bar.addView(toolButton("✕", "Close keyboard") { closeKeyboard() })
         addView(bar)
-        addView(CarKeyboard(context).apply {
+        addView(CarKeyboard(context).also { keyboard = it }.apply {
             onKey = { k -> typeKey(k) }
             onBackspace = { backspace() }
             onDone = { submitTyped() }
@@ -436,9 +500,11 @@ ${if (recents.isNotEmpty()) "<h2>Recent</h2>$recents" else ""}
     override fun onStart() {
         super.onStart()
         hideCarChrome()
+        applyLook(resources.configuration)
     }
 
     override fun onDestroy() {
+        getSharedPreferences(CarLook.PREFS, Context.MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(lookListener)
         recognizer?.destroy()
         web.destroy()
         scope.cancel()

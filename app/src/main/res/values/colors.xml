@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 7X brand: ink navy and amber (from 7xdevs.com). -->
+    <color name="brand_ink">#14213D</color>
+    <color name="brand_ink_soft">#2A3756</color>
+    <color name="brand_amber">#F5A524</color>
+    <color name="brand_amber_deep">#C7820C</color>
+    <color name="brand_page">#F4F6FA</color>
+
+    <!-- Roles. Each has a dark value in values-night. Contrast figures are against "card". -->
+    <color name="page">#F4F6FA</color>
+    <color name="card">#FFFFFF</color>
+    <color name="content">#14213D</color>          <!-- 15.9:1 -->
+    <color name="content_soft">#4A5674</color>     <!-- 7.3:1: helper text, never below 14sp -->
+    <color name="outline">#E1E6F0</color>
+    <color name="tonal">#E9EDF5</color>            <!-- quiet buttons and control tracks -->
+    <color name="raised">#FFFFFF</color>           <!-- the chosen segment, above "tonal" -->
+    <color name="accent">#F5A524</color>           <!-- the one main action of a card; ink text on it is 7.8:1 -->
+    <color name="on_accent">#14213D</color>
+    <color name="accent_text">#9A5B00</color>      <!-- 5.4:1: links and amber status text -->
+    <color name="good">#1B7F4F</color>             <!-- 5.0:1 -->
+    <color name="notice_bg">#FFF1D6</color>
+    <color name="notice_text">#6B4100</color>      <!-- 8.1:1 on notice_bg -->
+    <color name="error_text">#B3261E</color>
+</resources>

@@ -25,12 +25,25 @@ class MissingLyricsActivity : ComponentActivity() {
         val dp = resources.displayMetrics.density
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding((24 * dp).toInt(), (24 * dp).toInt(), (24 * dp).toInt(), (24 * dp).toInt())
+            setPadding((16 * dp).toInt(), (16 * dp).toInt(), (16 * dp).toInt(), (24 * dp).toInt())
             fitsSystemWindows = true
         }
-        root.addView(TextView(this).apply { setText(R.string.missing_title); textSize = 20f; typeface = Typeface.DEFAULT_BOLD })
-        root.addView(TextView(this).apply { setText(R.string.missing_hint); textSize = 13f; alpha = 0.6f; setPadding(0, (6 * dp).toInt(), 0, (12 * dp).toInt()) })
-        list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(TextView(this).apply {
+            setText(R.string.missing_title)
+            textSize = 22f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(getColor(R.color.content))
+            setPadding((4 * dp).toInt(), 0, 0, 0)
+        })
+        root.addView(TextView(this).soft().apply { setText(R.string.missing_hint); textSize = 14f; setPadding((4 * dp).toInt(), (6 * dp).toInt(), 0, (12 * dp).toInt()) })
+        // One card holding the rows, separated by hairlines.
+        list = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.bg_card)
+            setPadding((16 * dp).toInt(), (6 * dp).toInt(), (4 * dp).toInt(), (6 * dp).toInt())
+            showDividers = LinearLayout.SHOW_DIVIDER_MIDDLE
+            dividerDrawable = getDrawable(R.drawable.divider)
+        }
         root.addView(list)
         setContentView(ScrollView(this).apply { addView(root) })
     }
@@ -45,26 +58,27 @@ class MissingLyricsActivity : ComponentActivity() {
         list.removeAllViews()
         val entries = log.list()
         if (entries.isEmpty()) {
-            list.addView(TextView(this).apply { setText(R.string.missing_empty); textSize = 15f; alpha = 0.7f })
+            list.addView(TextView(this).soft().apply { setText(R.string.missing_empty); textSize = 15f; setPadding(0, (12 * dp).toInt(), (12 * dp).toInt(), (12 * dp).toInt()) })
             return
         }
         for (e in entries) {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
-                setPadding(0, (10 * dp).toInt(), 0, (10 * dp).toInt())
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding(0, (8 * dp).toInt(), 0, (8 * dp).toInt())
             }
             val text = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             text.addView(TextView(this).apply {
                 this.text = e.title
                 textSize = 16f
-                typeface = Typeface.DEFAULT_BOLD
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                setTextColor(getColor(R.color.content))
                 textDirection = View.TEXT_DIRECTION_FIRST_STRONG
             })
             val kind = getString(if (e.hasText) R.string.missing_row_text else R.string.missing_row_none)
-            text.addView(TextView(this).apply {
+            text.addView(TextView(this).soft().apply {
                 this.text = listOf(e.artist, getString(R.string.missing_plays, e.plays), kind).filter { it.isNotBlank() }.joinToString(" · ")
-                textSize = 13f
-                alpha = 0.65f
+                textSize = 14f
             })
             text.setOnClickListener { play(e) }
             row.addView(text, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))

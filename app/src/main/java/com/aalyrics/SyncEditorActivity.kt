@@ -184,7 +184,7 @@ class SyncEditorActivity : ComponentActivity() {
                 textSize = 16f
                 textDirection = View.TEXT_DIRECTION_LTR
                 typeface = if (i == selected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-                alpha = if (i == selected) 1f else 0.6f
+                setTextColor(getColor(if (i == selected) R.color.content else R.color.content_soft))
                 setPadding(0, (8 * dp).toInt(), 0, (8 * dp).toInt())
                 setOnClickListener {
                     selected = i
@@ -278,15 +278,16 @@ class SyncEditorActivity : ComponentActivity() {
 
     private fun buildLayout(): View {
         val dp = resources.displayMetrics.density
+        // [alpha] below 1 marks secondary text: a softer colour at a readable size, not faded text.
         fun text(size: Float, bold: Boolean = false, alpha: Float = 1f) = TextView(this).apply {
-            textSize = size
-            if (bold) typeface = Typeface.DEFAULT_BOLD
-            this.alpha = alpha
+            textSize = if (alpha < 1f) maxOf(size, 14f) else size
+            if (bold) typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(getColor(if (alpha < 1f) R.color.content_soft else R.color.content))
             textDirection = View.TEXT_DIRECTION_FIRST_STRONG
         }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding((24 * dp).toInt(), (24 * dp).toInt(), (24 * dp).toInt(), (24 * dp).toInt())
+            setPadding((20 * dp).toInt(), (16 * dp).toInt(), (20 * dp).toInt(), (20 * dp).toInt())
             fitsSystemWindows = true
         }
         root.addView(text(13f, alpha = 0.6f).apply { setText(R.string.sync_editor_title) })
@@ -301,6 +302,11 @@ class SyncEditorActivity : ComponentActivity() {
                 gravity = Gravity.TOP or Gravity.START
                 minLines = 10
                 textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+                // A card to type in, instead of a bare underline.
+                setBackgroundResource(R.drawable.bg_card)
+                setPadding((14 * dp).toInt(), (12 * dp).toInt(), (14 * dp).toInt(), (12 * dp).toInt())
+                setTextColor(getColor(R.color.content))
+                textSize = 16f
             }
             addView(textBox, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
             // Fallback when no source found the text: paste the song's LyricsTranslate link.
@@ -314,14 +320,14 @@ class SyncEditorActivity : ComponentActivity() {
                 addView(linkBox, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
                 addView(Button(context).apply { setText(R.string.sync_editor_link_load); setOnClickListener { loadLink() } })
             })
-            addView(Button(context).apply { setText(R.string.sync_editor_start); setOnClickListener { startSyncing() } })
+            addView(Button(context).primary().apply { setText(R.string.sync_editor_start); setOnClickListener { startSyncing() } })
             if (LyricsEngine.repository.hasUserLyrics(title, artist)) {
                 addView(Button(context).apply { setText(R.string.sync_editor_fix); setOnClickListener { openFix() } })
                 addView(Button(context).apply {
                     setText(R.string.share_button)
                     setOnClickListener { LyricsEngine.repository.userLines(title, artist)?.let(::showShare) }
                 })
-                addView(Button(context).apply {
+                addView(Button(context).textOnly(R.color.error_text).apply {
                     setText(R.string.sync_editor_delete)
                     setOnClickListener {
                         LyricsEngine.repository.deleteUserLyrics(title, artist)
@@ -351,14 +357,13 @@ class SyncEditorActivity : ComponentActivity() {
             addView(breakState)
             breakButton = Button(context).apply { setText(R.string.sync_editor_break); setOnClickListener { markBreak() } }
             addView(breakButton, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (56 * dp).toInt()))
-            tapButton = Button(context).apply { setText(R.string.sync_editor_tap); textSize = 22f; setOnClickListener { tap() } }
+            tapButton = Button(context).primary().apply { setText(R.string.sync_editor_tap); textSize = 22f; setOnClickListener { tap() } }
             addView(tapButton, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (140 * dp).toInt()))
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
-                addView(Button(context).apply { setText(R.string.sync_editor_undo); setOnClickListener { undo() } },
-                    LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-                saveButton = Button(context).apply { setText(R.string.sync_editor_save); visibility = View.GONE; setOnClickListener { save() } }
-                addView(saveButton, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                addView(Button(context).apply { setText(R.string.sync_editor_undo); setOnClickListener { undo() } }, rowCell(context, first = true))
+                saveButton = Button(context).primary().apply { setText(R.string.sync_editor_save); visibility = View.GONE; setOnClickListener { save() } }
+                addView(saveButton, rowCell(context, first = false))
             })
         }
         root.addView(tapStep, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
@@ -372,9 +377,10 @@ class SyncEditorActivity : ComponentActivity() {
             addView(ScrollView(context).apply { addView(fixList) }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
             fun row(vararg buttons: Pair<Int, () -> Unit>) = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
-                buttons.forEach { (label, action) ->
-                    addView(Button(context).apply { setText(label); setOnClickListener { action() } },
-                        LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                buttons.forEachIndexed { i, (label, action) ->
+                    val button = Button(context).apply { setText(label); setOnClickListener { action() } }
+                    if (label == R.string.sync_editor_save) button.primary()
+                    addView(button, rowCell(context, first = i == 0))
                 }
             }
             addView(row(
@@ -409,10 +415,9 @@ class SyncEditorActivity : ComponentActivity() {
             addView(shareStatus)
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
-                addView(Button(context).apply { setText(R.string.share_skip); setOnClickListener { finish() } },
-                    LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-                publishButton = Button(context).apply { setText(R.string.share_publish); setOnClickListener { publish() } }
-                addView(publishButton, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                addView(Button(context).apply { setText(R.string.share_skip); setOnClickListener { finish() } }, rowCell(context, first = true))
+                publishButton = Button(context).primary().apply { setText(R.string.share_publish); setOnClickListener { publish() } }
+                addView(publishButton, rowCell(context, first = false))
             })
         }
         root.addView(shareStep, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))

@@ -171,6 +171,6 @@ class LrcLibClient(private val baseUrl: String = "https://lrclib.net") {
             return true
         }
 
-        const val USER_AGENT = "7xLyrics/0.0.10 (Android Auto lyrics app; https://github.com/c9hama/7x-Lyrics)"
+        const val USER_AGENT = "7xLyrics/0.0.11 (Android Auto lyrics app; https://github.com/c9hama/7x-Lyrics)"
     }
 }

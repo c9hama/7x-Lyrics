@@ -1,6 +1,9 @@
 <p><b>7x Lyrics</b> shows full-screen, time-synced lyrics for whatever YouTube Music or Spotify is playing, right on your Android Auto car screen.</p>
 <ul>
 <li>The sung line is big and bright; lines around it fade into the album cover's colours</li>
+<li>Light by day, dark at night: follows Android Auto's own day and night, like the map (or always light or dark)</li>
+<li>The cover fills the right side of wide screens and fades into the lyrics</li>
+<li>On Android Auto's newer look, the lyrics float over the map as a rounded card</li>
 <li>Optional karaoke highlight that sweeps across the current line</li>
 <li>Arabic, Kurdish and other right-to-left lyrics align and highlight from the right</li>
 <li>Touch the lyrics: drag to read ahead, tap a line to jump the song there</li>
@@ -12,6 +15,7 @@
 <li>Works next to your map on wide car screens</li>
 <li><b>Watch video</b> (experimental): the song's video on the car screen, ad-free when possible</li>
 <li><b>7x Browser</b> (experimental): a second car app with a web browser, car keyboard (English, Arabic, Kurdish), voice search and typing from the phone</li>
+<li>Phone app with Home and Settings tabs, a live miniature of the car screen, and dark mode</li>
 <li>Checks for updates and installs them in one tap</li>
 </ul>
 <p>Needs notification access (to see what YouTube Music or Spotify is playing) and Android Auto "Unknown sources" enabled. After installing by hand, open the app and tap <b>Install for Android Auto</b> so your car shows it; updates from inside the app do this for you.</p>

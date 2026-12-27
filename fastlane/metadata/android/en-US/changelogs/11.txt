@@ -1,0 +1,5 @@
+Light look for daytime. Auto follows Android Auto's day and night, like the map.
+The cover fills the right side of wide screens and fades into the lyrics (can be turned off).
+On Android Auto's newer look the lyrics float over the map as a rounded card.
+Redesigned phone app: Home and Settings tabs, a live miniature of the car screen, dark mode.
+Smoother song changes. Look button on the car screen. 7x Browser follows day and night.

@@ -1,457 +1,828 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<!--
+  Two tabs under a floating pill bar.
+  Home: one big line saying what is going on, over a wash of the playing cover's colour; the car
+  screen in miniature; the lyrics tools for this song.
+  Settings: a live thumbnail of the car screen, then how it looks, the Android Auto install, updates.
+  Amber is spent on the bar's marker and on at most one button per card.
+-->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:fitsSystemWindows="true">
+    android:layout_height="match_parent">
 
-    <LinearLayout
+    <!-- The playing cover's colour, fading down into the page. Set and cross-faded in code. -->
+    <View
+        android:id="@+id/home_wash"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="24dp">
+        android:layout_height="520dp" />
 
-        <!-- 7X brand header -->
-        <LinearLayout
+    <FrameLayout
+        android:id="@+id/pages"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <ScrollView
+            android:id="@+id/page_home"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="24dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <ImageView
-                android:layout_width="56dp"
-                android:layout_height="56dp"
-                android:contentDescription="@null"
-                android:src="@drawable/ic_launcher" />
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:fillViewport="true"
+            android:scrollbarStyle="outsideOverlay">
 
             <LinearLayout
-                android:layout_width="0dp"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="14dp"
-                android:layout_weight="1"
-                android:orientation="vertical">
+                android:orientation="vertical"
+                android:paddingStart="16dp"
+                android:paddingTop="12dp"
+                android:paddingEnd="16dp"
+                android:paddingBottom="112dp">
+
+                <!-- Brand: once, small. The headline below does the talking. -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="4dp">
+
+                    <ImageView
+                        android:layout_width="28dp"
+                        android:layout_height="28dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_launcher" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="10dp"
+                        android:fontFamily="sans-serif-medium"
+                        android:text="@string/app_name"
+                        android:textColor="@color/content"
+                        android:textSize="16sp" />
+                </LinearLayout>
+
+                <!-- What is going on, in one big line. -->
+                <TextView
+                    android:id="@+id/headline"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="22dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:letterSpacing="-0.01"
+                    android:paddingStart="4dp"
+                    android:text="@string/headline_ready"
+                    android:textColor="@color/content"
+                    android:textSize="32sp" />
 
                 <TextView
-                    android:layout_width="wrap_content"
+                    android:id="@+id/subline"
+                    style="@style/Text.SevenX.Helper"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="@string/app_name"
-                    android:textColor="@color/brand_ink"
-                    android:textSize="26sp"
-                    android:textStyle="bold" />
+                    android:layout_marginTop="4dp"
+                    android:paddingStart="4dp"
+                    android:paddingEnd="24dp"
+                    android:text="@string/subline_ready"
+                    android:textSize="15sp" />
+
+                <!-- Only while a setup step is missing. -->
+                <LinearLayout
+                    android:id="@+id/setup_card"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <!-- Step: let the app see what is playing. -->
+                    <LinearLayout
+                        android:id="@+id/access_card"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:background="@drawable/bg_notice"
+                        android:orientation="vertical"
+                        android:padding="14dp"
+                        android:visibility="gone">
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/access_explainer"
+                            android:textColor="@color/notice_text"
+                            android:textSize="15sp" />
+
+                        <Button
+                            android:id="@+id/grant_access"
+                            style="@style/Widget.SevenX.Button.Primary"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:text="@string/grant_access" />
+                    </LinearLayout>
+
+                    <!-- Step: installed in the way cars accept (only shown while it is not). -->
+                    <LinearLayout
+                        android:id="@+id/home_install_step"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:background="@drawable/bg_notice"
+                        android:orientation="vertical"
+                        android:padding="14dp"
+                        android:visibility="gone">
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/home_install_explainer"
+                            android:textColor="@color/notice_text"
+                            android:textSize="15sp" />
+
+                        <Button
+                            android:id="@+id/home_install"
+                            style="@style/Widget.SevenX.Button.Primary"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:text="@string/aa_install_button" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- The car screen in miniature: the same drawing code, live, and its buttons work. -->
+                <com.aalyrics.CarPreviewView
+                    android:id="@+id/car_preview"
+                    android:layout_width="match_parent"
+                    android:layout_height="336dp"
+                    android:layout_marginTop="18dp"
+                    android:elevation="6dp" />
+
+                <!-- Lyrics tools for this song. -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:baselineAligned="false"
+                    android:orientation="horizontal">
+
+                    <LinearLayout
+                        android:id="@+id/other_lyrics"
+                        android:layout_width="0dp"
+                        android:layout_height="116dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_tile"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:orientation="vertical"
+                        android:padding="14dp">
+
+                        <ImageView
+                            android:layout_width="40dp"
+                            android:layout_height="40dp"
+                            android:background="@drawable/bg_tile_icon"
+                            android:importantForAccessibility="no"
+                            android:scaleType="center"
+                            android:src="@drawable/ic_tile_other"
+                            android:tint="@color/content" />
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:fontFamily="sans-serif-medium"
+                            android:text="@string/tile_other"
+                            android:textColor="@color/content"
+                            android:textSize="15sp" />
+                    </LinearLayout>
+                    <Space
+                        android:layout_width="10dp"
+                        android:layout_height="1dp" />
+                    <LinearLayout
+                        android:id="@+id/open_sync_editor"
+                        android:layout_width="0dp"
+                        android:layout_height="116dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_tile"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:orientation="vertical"
+                        android:padding="14dp">
+
+                        <ImageView
+                            android:layout_width="40dp"
+                            android:layout_height="40dp"
+                            android:background="@drawable/bg_tile_icon"
+                            android:importantForAccessibility="no"
+                            android:scaleType="center"
+                            android:src="@drawable/ic_tile_sync"
+                            android:tint="@color/content" />
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:fontFamily="sans-serif-medium"
+                            android:text="@string/tile_sync"
+                            android:textColor="@color/content"
+                            android:textSize="15sp" />
+                    </LinearLayout>
+                    <Space
+                        android:layout_width="10dp"
+                        android:layout_height="1dp" />
+                    <LinearLayout
+                        android:id="@+id/missing_list"
+                        android:layout_width="0dp"
+                        android:layout_height="116dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_tile"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:orientation="vertical"
+                        android:padding="14dp">
+
+                        <ImageView
+                            android:layout_width="40dp"
+                            android:layout_height="40dp"
+                            android:background="@drawable/bg_tile_icon"
+                            android:importantForAccessibility="no"
+                            android:scaleType="center"
+                            android:src="@drawable/ic_tile_missing"
+                            android:tint="@color/content" />
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:fontFamily="sans-serif-medium"
+                            android:text="@string/tile_missing"
+                            android:textColor="@color/content"
+                            android:textSize="15sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <LinearLayout style="@style/Widget.SevenX.Card">
+
+                    <TextView
+                        android:id="@+id/status"
+                        style="@style/Text.SevenX.Label"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content" />
+
+                    <TextView
+                        android:id="@+id/source"
+                        style="@style/Text.SevenX.Helper"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp" />
+
+                    <LinearLayout
+                        android:id="@+id/warning_row"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:background="@drawable/bg_notice"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingStart="14dp"
+                        android:paddingEnd="4dp"
+                        android:visibility="gone">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:paddingTop="10dp"
+                            android:paddingBottom="10dp"
+                            android:text="@string/timing_warning"
+                            android:textColor="@color/notice_text"
+                            android:textSize="15sp" />
+
+                        <Button
+                            android:id="@+id/dismiss_warning"
+                            style="@style/Widget.SevenX.Button.Text"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/timing_dismiss"
+                            android:textColor="@color/notice_text" />
+                    </LinearLayout>
+
+                    <!-- Timing for this song: a stepper, as for all songs below. -->
+                    <LinearLayout
+                        android:id="@+id/sync_section"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:orientation="vertical"
+                        android:visibility="gone">
+
+                        <TextView
+                            style="@style/Text.SevenX.Label"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/sync_title" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <Button
+                                android:id="@+id/sync_later"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/sync_later" />
+
+                            <TextView
+                                android:id="@+id/sync_value"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:fontFamily="sans-serif-medium"
+                                android:gravity="center"
+                                android:textColor="@color/content"
+                                android:textSize="16sp" />
+
+                            <Button
+                                android:id="@+id/sync_earlier"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/sync_earlier" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                style="@style/Text.SevenX.Helper"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="@string/sync_hint" />
+
+                            <Button
+                                android:id="@+id/sync_reset"
+                                style="@style/Widget.SevenX.Button.Text"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/sync_reset" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                </LinearLayout>
+            </LinearLayout>
+        </ScrollView>
+
+        <ScrollView
+            android:id="@+id/page_settings"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:fillViewport="true"
+            android:scrollbarStyle="outsideOverlay"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingStart="16dp"
+                android:paddingTop="12dp"
+                android:paddingEnd="16dp"
+                android:paddingBottom="112dp">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-medium"
+                    android:paddingStart="4dp"
+                    android:paddingTop="40dp"
+                    android:letterSpacing="-0.01"
+                    android:text="@string/tab_settings"
+                    android:textColor="@color/content"
+                    android:textSize="32sp" />
+
+                <!-- The car's own wide layout, small: look and size changes show here at once. -->
+                <com.aalyrics.CarPreviewView
+                    android:id="@+id/settings_preview"
+                    android:layout_width="match_parent"
+                    android:layout_height="164dp"
+                    android:layout_marginTop="14dp"
+                    android:elevation="4dp" />
+
+                <TextView
+                    style="@style/Text.SevenX.Helper"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:paddingStart="4dp"
+                    android:text="@string/settings_preview_caption" />
+
+                <!-- How the car screen looks. -->
+                <LinearLayout style="@style/Widget.SevenX.Card">
+
+                    <TextView
+                        style="@style/Text.SevenX.CardTitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/card_car_screen" />
+
+                    <TextView
+                        style="@style/Text.SevenX.Label"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:text="@string/theme_title" />
+
+                    <RadioGroup
+                        android:id="@+id/car_theme"
+                        style="@style/Widget.SevenX.Segments">
+
+                        <RadioButton
+                            android:id="@+id/theme_auto"
+                            style="@style/Widget.SevenX.Segment"
+                            android:text="@string/theme_auto" />
+
+                        <RadioButton
+                            android:id="@+id/theme_light"
+                            style="@style/Widget.SevenX.Segment"
+                            android:text="@string/theme_light" />
+
+                        <RadioButton
+                            android:id="@+id/theme_dark"
+                            style="@style/Widget.SevenX.Segment"
+                            android:text="@string/theme_dark" />
+                    </RadioGroup>
+
+                    <TextView
+                        style="@style/Text.SevenX.Helper"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:text="@string/theme_summary" />
+
+                    <TextView
+                        style="@style/Text.SevenX.Label"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="16dp"
+                        android:text="@string/lyrics_size_title" />
+
+                    <RadioGroup
+                        android:id="@+id/lyrics_size"
+                        style="@style/Widget.SevenX.Segments">
+
+                        <RadioButton
+                            android:id="@+id/size_small"
+                            style="@style/Widget.SevenX.Segment"
+                            android:text="@string/size_small" />
+
+                        <RadioButton
+                            android:id="@+id/size_medium"
+                            style="@style/Widget.SevenX.Segment"
+                            android:text="@string/size_medium" />
+
+                        <RadioButton
+                            android:id="@+id/size_large"
+                            style="@style/Widget.SevenX.Segment"
+                            android:text="@string/size_large" />
+                    </RadioGroup>
+
+                    <Switch
+                        android:id="@+id/karaoke_switch"
+                        style="@style/Widget.SevenX.Switch"
+                        android:layout_marginTop="12dp"
+                        android:text="@string/karaoke_title" />
+
+                    <TextView
+                        style="@style/Text.SevenX.Helper"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/karaoke_summary" />
+
+                    <Switch
+                        android:id="@+id/moving_background_switch"
+                        style="@style/Widget.SevenX.Switch"
+                        android:layout_marginTop="8dp"
+                        android:text="@string/moving_background_title" />
+
+                    <Switch
+                        android:id="@+id/cover_side_switch"
+                        style="@style/Widget.SevenX.Switch"
+                        android:text="@string/cover_side_title" />
+
+                    <TextView
+                        style="@style/Text.SevenX.Helper"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/cover_side_summary" />
+
+                    <Switch
+                        android:id="@+id/floating_switch"
+                        style="@style/Widget.SevenX.Switch"
+                        android:text="@string/floating_title" />
+
+                    <TextView
+                        style="@style/Text.SevenX.Helper"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/floating_summary" />
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginTop="8dp"
+                        android:background="@color/outline" />
+
+                    <TextView
+                        style="@style/Text.SevenX.Label"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:text="@string/global_timing_title" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <Button
+                            android:id="@+id/global_later"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/sync_later" />
+
+                        <TextView
+                            android:id="@+id/global_value"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:fontFamily="sans-serif-medium"
+                            android:gravity="center"
+                            android:textColor="@color/content"
+                            android:textSize="16sp" />
+
+                        <Button
+                            android:id="@+id/global_earlier"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/sync_earlier" />
+                    </LinearLayout>
+
+                    <TextView
+                        style="@style/Text.SevenX.Helper"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="@string/global_timing_summary" />
+                </LinearLayout>
+
+
+                <LinearLayout style="@style/Widget.SevenX.Card">
+
+                    <TextView
+                        style="@style/Text.SevenX.CardTitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/card_android_auto" />
+
+                    <TextView
+                        android:id="@+id/aa_install_status"
+                        style="@style/Text.SevenX.Helper"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:minHeight="24dp" />
+
+                    <Button
+                        android:id="@+id/aa_install"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="@string/aa_install_button" />
+
+                    <TextView
+                        style="@style/Text.SevenX.Helper"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="@string/aa_install_summary" />
+                </LinearLayout>
+
+                <!-- Updates, and the last error if there was one. -->
+                <LinearLayout style="@style/Widget.SevenX.Card">
+
+                    <TextView
+                        style="@style/Text.SevenX.CardTitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/updates_title" />
+
+                    <LinearLayout
+                        android:id="@+id/update_card"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:background="@drawable/bg_notice"
+                        android:orientation="vertical"
+                        android:padding="14dp"
+                        android:visibility="gone">
+
+                        <TextView
+                            android:id="@+id/update_title"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="sans-serif-medium"
+                            android:textColor="@color/notice_text"
+                            android:textSize="17sp" />
+
+                        <TextView
+                            android:id="@+id/update_notes"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:textColor="@color/notice_text"
+                            android:textSize="14sp" />
+
+                        <Button
+                            android:id="@+id/update_button"
+                            style="@style/Widget.SevenX.Button.Primary"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:text="@string/update_button" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/update_status"
+                            style="@style/Text.SevenX.Label"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1" />
+
+                        <Button
+                            android:id="@+id/update_check"
+                            style="@style/Widget.SevenX.Button.Text"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/update_check_now" />
+                    </LinearLayout>
+
+                    <Switch
+                        android:id="@+id/update_auto_switch"
+                        style="@style/Widget.SevenX.Switch"
+                        android:text="@string/update_auto" />
+
+                    <LinearLayout
+                        android:id="@+id/error_section"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:orientation="vertical"
+                        android:visibility="gone">
+
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp"
+                            android:background="@color/outline" />
+
+                        <TextView
+                            style="@style/Text.SevenX.Helper"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:text="@string/last_error_title" />
+
+                        <TextView
+                            android:id="@+id/error_text"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:fontFamily="monospace"
+                            android:textColor="@color/error_text"
+                            android:textIsSelectable="true"
+                            android:textSize="12sp" />
+
+                        <Button
+                            android:id="@+id/clear_error"
+                            style="@style/Widget.SevenX.Button.Text"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="-12dp"
+                            android:text="@string/clear_error" />
+                    </LinearLayout>
+                </LinearLayout>
 
                 <TextView
                     android:id="@+id/brand_link"
                     android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/by_7x"
-                    android:textColor="@color/brand_amber_deep"
+                    android:layout_height="48dp"
+                    android:layout_gravity="center_horizontal"
+                    android:layout_marginTop="8dp"
+                    android:background="@drawable/btn_text"
+                    android:gravity="center"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="16dp"
+                    android:text="@string/about_line"
+                    android:textColor="@color/accent_text"
                     android:textSize="14sp" />
             </LinearLayout>
-        </LinearLayout>
+        </ScrollView>
+    </FrameLayout>
+
+    <FrameLayout
+        android:id="@+id/tab_bar"
+        android:layout_width="264dp"
+        android:layout_height="64dp"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginBottom="16dp"
+        android:background="@drawable/bg_tab_bar"
+        android:elevation="10dp"
+        android:padding="6dp">
+
+        <View
+            android:id="@+id/tab_marker"
+            android:layout_width="126dp"
+            android:layout_height="match_parent"
+            android:background="@drawable/bg_tab_marker" />
 
         <LinearLayout
-            android:id="@+id/access_card"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="24dp"
-            android:orientation="vertical"
-            android:visibility="gone">
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/access_explainer"
-                android:textSize="16sp" />
-
-            <Button
-                android:id="@+id/grant_access"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:text="@string/grant_access" />
-        </LinearLayout>
-
-        <TextView
-            android:id="@+id/source"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:alpha="0.6"
-            android:textSize="13sp" />
-
-        <TextView
-            android:id="@+id/track"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:textSize="18sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/status"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:alpha="0.6"
-            android:textSize="14sp" />
-
-        <TextView
-            android:id="@+id/current_line"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="32dp"
-            android:textSize="28sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/next_line"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:alpha="0.5"
-            android:textSize="20sp" />
-
-        <Button
-            android:id="@+id/open_sync_editor"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:text="@string/sync_editor_open" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:alpha="0.6"
-            android:text="@string/sync_editor_open_hint"
-            android:textSize="13sp" />
-
-        <Button
-            android:id="@+id/other_lyrics"
-            style="?android:attr/borderlessButtonStyle"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:text="@string/other_lyrics_button" />
-
-        <Button
-            android:id="@+id/missing_list"
-            style="?android:attr/borderlessButtonStyle"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/missing_button" />
-
-        <LinearLayout
-            android:id="@+id/warning_row"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:visibility="gone">
-
-            <TextView
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="@string/timing_warning"
-                android:textColor="#FFFFB74D"
-                android:textSize="14sp" />
-
-            <Button
-                android:id="@+id/dismiss_warning"
-                style="?android:attr/borderlessButtonStyle"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/timing_dismiss" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:id="@+id/sync_section"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
-            android:orientation="vertical"
-            android:visibility="gone">
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:alpha="0.6"
-                android:text="@string/sync_title"
-                android:textSize="13sp" />
-
-            <TextView
-                android:id="@+id/sync_value"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:textSize="18sp"
-                android:textStyle="bold" />
+            android:layout_height="match_parent"
+            android:baselineAligned="false"
+            android:orientation="horizontal">
 
             <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                android:id="@+id/tab_home"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
                 android:orientation="horizontal">
 
-                <Button
-                    android:id="@+id/sync_earlier"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="@string/sync_earlier" />
+                <ImageView
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:duplicateParentState="true"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_tab_home"
+                    android:tint="@color/tab_tint" />
 
-                <Button
-                    android:id="@+id/sync_later"
-                    android:layout_width="0dp"
+                <TextView
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="@string/sync_later" />
-
-                <Button
-                    android:id="@+id/sync_reset"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="@string/sync_reset" />
+                    android:layout_marginStart="8dp"
+                    android:duplicateParentState="true"
+                    android:fontFamily="sans-serif-medium"
+                    android:text="@string/tab_home"
+                    android:textColor="@color/tab_tint"
+                    android:textSize="15sp" />
             </LinearLayout>
 
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:alpha="0.6"
-                android:text="@string/sync_hint"
-                android:textSize="13sp" />
-        </LinearLayout>
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="32dp"
-            android:alpha="0.6"
-            android:text="@string/settings_title"
-            android:textSize="13sp" />
-
-        <Switch
-            android:id="@+id/karaoke_switch"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="@string/karaoke_title"
-            android:textSize="16sp" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:alpha="0.6"
-            android:text="@string/karaoke_summary"
-            android:textSize="13sp" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:text="@string/lyrics_size_title"
-            android:textSize="16sp" />
-
-        <RadioGroup
-            android:id="@+id/lyrics_size"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal">
-
-            <RadioButton
-                android:id="@+id/size_small"
+            <LinearLayout
+                android:id="@+id/tab_settings"
                 android:layout_width="0dp"
-                android:layout_height="48dp"
+                android:layout_height="match_parent"
                 android:layout_weight="1"
-                android:text="@string/size_small" />
-
-            <RadioButton
-                android:id="@+id/size_medium"
-                android:layout_width="0dp"
-                android:layout_height="48dp"
-                android:layout_weight="1"
-                android:text="@string/size_medium" />
-
-            <RadioButton
-                android:id="@+id/size_large"
-                android:layout_width="0dp"
-                android:layout_height="48dp"
-                android:layout_weight="1"
-                android:text="@string/size_large" />
-        </RadioGroup>
-
-        <Switch
-            android:id="@+id/moving_background_switch"
-            android:layout_width="match_parent"
-            android:layout_height="48dp"
-            android:layout_marginTop="8dp"
-            android:text="@string/moving_background_title"
-            android:textSize="16sp" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:text="@string/global_timing_title"
-            android:textSize="16sp" />
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <Button
-                android:id="@+id/global_later"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/sync_later" />
-
-            <TextView
-                android:id="@+id/global_value"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
+                android:clickable="true"
+                android:focusable="true"
                 android:gravity="center"
-                android:textSize="16sp" />
+                android:orientation="horizontal">
 
-            <Button
-                android:id="@+id/global_earlier"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/sync_earlier" />
+                <ImageView
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:duplicateParentState="true"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_tab_settings"
+                    android:tint="@color/tab_tint" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:duplicateParentState="true"
+                    android:fontFamily="sans-serif-medium"
+                    android:text="@string/tab_settings"
+                    android:textColor="@color/tab_tint"
+                    android:textSize="15sp" />
+            </LinearLayout>
         </LinearLayout>
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:alpha="0.6"
-            android:text="@string/global_timing_summary"
-            android:textSize="13sp" />
-
-        <Button
-            android:id="@+id/aa_install"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
-            android:text="@string/aa_install_button" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:alpha="0.6"
-            android:text="@string/aa_install_summary"
-            android:textSize="13sp" />
-
-        <TextView
-            android:id="@+id/aa_install_status"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:textSize="14sp" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="32dp"
-            android:alpha="0.6"
-            android:text="@string/updates_title"
-            android:textSize="13sp" />
-
-        <LinearLayout
-            android:id="@+id/update_card"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:orientation="vertical"
-            android:visibility="gone">
-
-            <TextView
-                android:id="@+id/update_title"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:textColor="?android:attr/colorAccent"
-                android:textSize="18sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/update_notes"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:maxLines="12"
-                android:ellipsize="end"
-                android:textSize="13sp" />
-
-            <Button
-                android:id="@+id/update_button"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="@string/update_button" />
-        </LinearLayout>
-
-        <TextView
-            android:id="@+id/update_status"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:alpha="0.75"
-            android:textSize="14sp" />
-
-        <Switch
-            android:id="@+id/update_auto_switch"
-            android:layout_width="match_parent"
-            android:layout_height="48dp"
-            android:text="@string/update_auto"
-            android:textSize="16sp" />
-
-        <Button
-            android:id="@+id/update_check"
-            style="?android:attr/borderlessButtonStyle"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/update_check_now" />
-
-        <LinearLayout
-            android:id="@+id/error_section"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="32dp"
-            android:orientation="vertical"
-            android:visibility="gone">
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/last_error_title"
-                android:textColor="#FFFF8A80"
-                android:textSize="13sp" />
-
-            <TextView
-                android:id="@+id/error_text"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:fontFamily="monospace"
-                android:textIsSelectable="true"
-                android:textSize="11sp" />
-
-            <Button
-                android:id="@+id/clear_error"
-                style="?android:attr/borderlessButtonStyle"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/clear_error" />
-        </LinearLayout>
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="40dp"
-            android:alpha="0.6"
-            android:text="@string/aa_hint"
-            android:textSize="13sp" />
-    </LinearLayout>
-</ScrollView>
+    </FrameLayout>
+</FrameLayout>

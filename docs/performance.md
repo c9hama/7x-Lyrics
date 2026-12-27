@@ -117,3 +117,24 @@ within about a point of it (21.5% and 37.6%).
 | Memory, 1920×720 | 100 MB | 105 MB |
 
 `DEPTH=16` and `GRAIN=0` on `tools/bench.sh` give the old behaviour to compare.
+
+## Light look (after 0.0.10)
+
+The light look draws the same way as the dark one (other colours, a white wash where the dark
+look has a dark one), so it should cost the same. Measured on 2026-12-27, head unit closed:
+
+| 60 s each, one run | Dark | Light |
+| --- | --- | --- |
+| CPU, 800x400 | 18.9% | 20.8% |
+| CPU, 1920x720 | 34.7% | 34.9% |
+| Slowest 5% of frames, 800x400 | 3.0 ms | 3.1 ms |
+| Slowest 5% of frames, 1920x720 | 7.2 ms | 7.2 ms |
+
+A repeat in the other order gave 20.3% and 20.4% at 800x400, and 34.7% and 33.8% at 1920x720.
+
+Against 0.0.10 itself (dark look, 1920x720, 30 s runs, the two builds alternated three times):
+0.0.10 used 28.6%, 31.8% and 32.4%; this build 27.7%, 29.4% and 32.7%. No difference that these
+runs can show. Run-to-run variation that day was about 4 points, much more than the day before:
+how long each background composition takes depends on which core the phone gives its thread
+(16 to 32 ms for the same code), so compare builds by alternating them, never by single runs.
+

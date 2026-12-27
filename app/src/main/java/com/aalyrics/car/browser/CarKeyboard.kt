@@ -25,11 +25,22 @@ class CarKeyboard(context: Context) : LinearLayout(context) {
         "کوردی" to listOf("قوەرتیێۆپڕ", "اسدفگهژکلڵ", "زخجڤبنمچشعغح"),
     )
     private var layoutIndex = 0
+
+    /** Light keys for daytime; set by the browser, which follows the car's day and night. */
+    var light = false
+        set(value) {
+            if (field == value) return
+            field = value
+            setBackgroundColor(panelColor())
+            build()
+        }
+
+    private fun panelColor() = if (light) Color.rgb(0xE9, 0xED, 0xF5) else Color.rgb(11, 20, 40)
     private val density = resources.displayMetrics.density
 
     init {
         orientation = VERTICAL
-        setBackgroundColor(Color.rgb(11, 20, 40))
+        setBackgroundColor(panelColor())
         val pad = (6 * density).toInt()
         setPadding(pad, pad, pad, pad)
         build()
@@ -63,7 +74,7 @@ class CarKeyboard(context: Context) : LinearLayout(context) {
     private fun key(label: String): View = TextView(context).apply {
         text = if (label == "space") "" else label
         textSize = if (label.length > 2) 14f else 19f
-        setTextColor(if (label == "Go") Color.rgb(20, 33, 61) else Color.WHITE)
+        setTextColor(if (label == "Go" || light) Color.rgb(20, 33, 61) else Color.WHITE)
         typeface = Typeface.DEFAULT_BOLD
         gravity = Gravity.CENTER
         background = GradientDrawable().apply {
@@ -71,8 +82,8 @@ class CarKeyboard(context: Context) : LinearLayout(context) {
             setColor(
                 when {
                     label == "Go" -> Color.rgb(245, 165, 36) // 7X amber
-                    label.length > 1 -> Color.rgb(42, 55, 86)
-                    else -> Color.rgb(34, 48, 90)
+                    label.length > 1 -> if (light) Color.rgb(0xD3, 0xDA, 0xE8) else Color.rgb(42, 55, 86)
+                    else -> if (light) Color.WHITE else Color.rgb(34, 48, 90)
                 }
             )
         }

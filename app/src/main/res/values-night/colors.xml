@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="page">#0B1220</color>
+    <color name="card">#141C2E</color>
+    <color name="content">#EEF1F7</color>          <!-- 15.0:1 -->
+    <color name="content_soft">#A7B1C8</color>     <!-- 7.9:1 -->
+    <color name="outline">#26314A</color>
+    <color name="tonal">#222D45</color>
+    <color name="raised">#3A4868</color>           <!-- the chosen segment, above "tonal" -->
+    <color name="accent">#F5A524</color>
+    <color name="on_accent">#14213D</color>
+    <color name="accent_text">#F5A524</color>      <!-- 8.3:1 -->
+    <color name="good">#5FD19A</color>             <!-- 9.0:1 -->
+    <color name="notice_bg">#3A2C10</color>
+    <color name="notice_text">#FFD591</color>
+    <color name="error_text">#FFB4AB</color>
+</resources>

@@ -40,6 +40,21 @@ cover, and the whole thing scrolls in time with the song. Touch a line to jump t
 - **Colours from every cover.** The play button, progress wave and lyric tint pick up the album's
   main colour, behind a soft blurred (optionally slowly drifting) copy of the cover, drawn in
   full 32-bit colour so the dark background stays smooth instead of breaking into tinted patches.
+- **Day and night (new).** A light look for daytime: a bright wash of the cover with dark lyrics.
+  **Auto** follows Android Auto's own day and night, the same signal the map uses, so the lyrics
+  and the map switch together, with a half-second fade; or keep it always **Light** or **Dark**.
+  Change it in the phone app (Car screen → Look) or on the car screen (Lyrics → Look). 7x Browser
+  and the video bar follow the same choice. If Android Auto's *Day/Night mode for maps* is fixed
+  to Day or Night, Auto stays with it.
+- **The cover as the side (new).** On wide screens the cover fills the right side from top to
+  bottom and fades into the cover-coloured background of the lyrics; the song's name and buttons
+  sit on it. How much it takes follows the screen's shape: a third on taller screens, less on
+  short, wide ones. Between songs the old cover stays until the new one arrives, then they mix.
+  Turn off **Cover as the side** in the phone app for the small square cover instead.
+- **Floats over the map (new, Android Auto's newer look).** Where Android Auto draws the map
+  across the whole screen and floats apps over it, 7x Lyrics becomes a floating card too: a margin,
+  pill-like corners like the rail's, a soft shadow, the map visible around it. Elsewhere nothing
+  changes. If a car shows black edges instead, turn off **Floating card** in the phone app.
 - **The player's own controls.** Dislike, shuffle, previous, play/pause, next, repeat
   (off / all / one) and like. They press the player's own buttons, so likes and modes are
   saved there.
@@ -49,6 +64,8 @@ cover, and the whole thing scrolls in time with the song. Touch a line to jump t
   Spotify itself. Adverts and podcast episodes are skipped. Tested with Spotify Premium on the
   head unit emulator; Spotify Free and podcasts are untested.
 - **Wavy progress bar** like YouTube Music's; tap anywhere on it to seek.
+
+![The light look by day, with the cover as the side](docs/screenshots/day-look.png)
 
 ### Touch the lyrics
 - **Drag** to read ahead or back (flick to glide); the view returns to the sung line after a few seconds.
@@ -76,12 +93,18 @@ are still used (synced always wins over plain text) and the timing warning offer
 The next 5 songs in your queue are fetched ahead, so lyrics keep working in tunnels and dead zones.
 
 ### Fix timing and wrong lyrics
-On the car screen, the **Lyrics** button (next to **Video**) opens two controls:
+On the car screen, the **Lyrics** button (next to **Video**) opens these controls (and **Look**, for day and night):
 
 - **Timing**: lyrics a beat early or late? Shift them in quarter-second steps; remembered for that
   song. A warning also offers this when the playing version's length doesn't match the lyrics.
 - **Other lyrics**: wrong words or wrong version? Step through every version found (other
   recordings on YouTube Music and LRCLIB), or show none. Remembered for that song.
+
+The phone app has two tabs. **Home** says in one line whether the car is ready, over a wash of
+the playing cover's colour, and shows a **live miniature of the car screen**, drawn by the same code
+as in the car: its buttons control the music, and the lyrics tools for the song sit right under it.
+**Settings** has a small live preview of the car screen, so a change of look or lyrics size shows
+at once, then the Android Auto install and updates. The app is light or dark with the phone.
 
 In the phone app:
 

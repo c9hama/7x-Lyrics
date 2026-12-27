@@ -60,7 +60,7 @@ import kotlin.math.sin
  *        ⏮   ( ▶ )   ⏭
  */
 class LyricsRenderer(context: Context) : SurfaceCallback {
-    enum class Control { PREVIOUS, PLAY_PAUSE, NEXT, LIKE, DISLIKE, SHUFFLE, REPEAT, EARLIER, LATER, RESET, DONE, ADJUST, DISMISS, VIDEO, OPTIONS, OTHER_LYRICS }
+    enum class Control { PREVIOUS, PLAY_PAUSE, NEXT, LIKE, DISLIKE, SHUFFLE, REPEAT, EARLIER, LATER, RESET, DONE, ADJUST, DISMISS, VIDEO, OPTIONS, OTHER_LYRICS, LOOK }
 
     /** Called when one of the footer buttons is tapped. */
     var onControl: ((Control) -> Unit)? = null
@@ -120,6 +120,9 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
         when (key) {
             KEY_TEXT_SCALE -> { textScale = p.getFloat(KEY_TEXT_SCALE, 1f); layoutWidth = -1 }
             KEY_MOVING_BACKGROUND -> { movingBackground = p.getBoolean(KEY_MOVING_BACKGROUND, true); stillDirty = true; lastDriftNanos = 0L }
+            KEY_COVER_SIDE -> { coverSide = p.getBoolean(KEY_COVER_SIDE, true); needsFullFrame = true }
+            KEY_FLOATING -> { floatWanted = p.getBoolean(KEY_FLOATING, true); applyFloating() }
+            CarLook.KEY_THEME -> { theme = p.getString(CarLook.KEY_THEME, CarLook.AUTO) ?: CarLook.AUTO; applyTheme() }
         }
         requestFrame()
     }.also { prefs.registerOnSharedPreferenceChangeListener(it) }
@@ -165,11 +168,30 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
     private val worker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private var artToken = 0
+    /** Waiting for a new song's cover before giving up on one. */
+    private var noArtYet: Runnable? = null
     private var artKey: String? = null
     private var backdrop: Bitmap? = null
     private var previousBackdrop: Bitmap? = null
     private var backdropFade = 1f
     private var thumb: Bitmap? = null
+    // "Cover side": the right third of a wide screen is the cover itself, full height, fading
+    // into the cover-coloured background of the lyrics. A setting in the phone app, on by default;
+    // off gives the small square cover above the song's name.
+    private var coverSide = prefs.getBoolean(KEY_COVER_SIDE, true)
+    private var fullArt: Bitmap? = null
+    private var sideArt: Bitmap? = null
+    private var sideOld: Bitmap? = null
+    private var sideKey: Triple<Bitmap, Int, Int>? = null
+    private var sideFade = 1f
+    private val sidePaint = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val sideScrim = Paint()
+    private var sideVeil: Bitmap? = null
+    /** Scratch picture for mixing the old cover into the new one during a song change. */
+    private var sideMix: Bitmap? = null
+    private var sideMixCanvas: Canvas? = null
+    private val sideCopy = Paint().apply { xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.SRC) }
+    private val sideAdd = Paint().apply { xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.ADD) }
     private var thumbShader: BitmapShader? = null
     private var accent = DEFAULT_ACCENT
 
@@ -179,6 +201,48 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
     private var toneFade = 1f
     private val toneLight get() = CoverTones.blend(toneFrom.light, toneTo.light, toneFade)
     private val toneOnLight get() = CoverTones.blend(toneFrom.onLight, toneTo.onLight, toneFade)
+
+    // ---- Day and night ------------------------------------------------------------------------
+    // Dark: white text on a darkened wash of the cover. Light: dark text on a bright wash of it.
+    private var theme = prefs.getString(CarLook.KEY_THEME, CarLook.AUTO) ?: CarLook.AUTO
+    /** What the car reports; "auto" follows it, as the map next to the lyrics does. */
+    private var carNight = true
+    private var lightMode = theme == CarLook.LIGHT
+    /** 0 = the dark look, 1 = the light look. Eases between them, so dusk or a tunnel doesn't flip the screen in one frame. */
+    private var day = if (lightMode) 1f else 0f
+    /** Text and icons drawn straight on the background. */
+    private val ink get() = if (day <= 0f) Color.WHITE else CoverTones.blend(Color.WHITE, CoverTones.blend(toneOnLight, Color.BLACK, 0.35f), day)
+    /** The cover's colour for accents on the background: a pastel at night, a deep shade by day. */
+    private val tone get() = if (day <= 0f) toneLight else CoverTones.blend(toneLight, CoverTones.deep(toneOnLight), day)
+    /** Text on the amber "timing may be off" banner. */
+    private val warningInk get() = CoverTones.blend(Color.rgb(0xFF, 0xE0, 0xB2), Color.rgb(0x5D, 0x3A, 0x00), day)
+    /** Text and icons drawn on a shape filled with [tone]. */
+    private val onTone get() = if (day <= 0f) toneOnLight else CoverTones.blend(toneOnLight, CoverTones.blend(toneLight, Color.WHITE, 0.6f), day)
+    /** 1 for a black-and-white cover, 0 for a colourful one; follows the fade between two songs' tones. */
+    private val greyCover get() = 1f - (CoverTones.rgbToHsl(toneOnLight).second / 0.25f).coerceIn(0f, 1f)
+
+    /** The host reports the car's day/night state (Android Auto's own, which maps follow too). */
+    fun setCarNight(night: Boolean) {
+        if (carNight == night) return
+        carNight = night
+        applyTheme()
+    }
+
+    private fun applyTheme() {
+        val light = when (theme) {
+            CarLook.LIGHT -> true
+            CarLook.DARK -> false
+            else -> !carNight
+        }
+        if (light == lightMode) return
+        lightMode = light
+        Log.i(TAG, "theme: ${if (light) "light" else "dark"} (setting=$theme, car night=$carNight)")
+        // Nothing on screen yet (the car screen is just opening): start in the right look, no fade.
+        if (surface == null) day = if (light) 1f else 0f
+        stillDirty = true
+        needsFullFrame = true
+        requestFrame()
+    }
 
     // Lyrics layout and animation
     private var layouts: List<StaticLayout> = emptyList()
@@ -248,12 +312,101 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
     private var driftFront: Bitmap? = null
     private var driftBack: Bitmap? = null
     private var driftBusy = false
+    /** The dark-to-light position the newest finished picture was composed at. */
+    private var driftComposedDay = -1f
     /** The background is composed at 1/this of the screen's resolution (1 = full). The benchmark changes it. */
     var driftDownscale = DRIFT_DOWNSCALE
     /** The cross-fade position the newest finished picture was composed at. */
     private var driftComposedFade = -1f
     private val driftExecutor = Executors.newSingleThreadExecutor()
     private val driftStretchPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
+    // ---- Floating card ------------------------------------------------------------------------
+    /**
+     * Android Auto's newer look draws the map across the whole screen and floats apps over it, and
+     * shows the map through any part of an app's window that is see-through. A host that made its
+     * window see-through sets this: the screen is then drawn as a card with a margin, pill-like
+     * corners (as the rail beside it has) and a soft shadow, with the map visible around it.
+     * Never set it where the window is opaque: the margin would come out black. The driver can
+     * switch the card off in the phone app, in case a car gets that wrong.
+     */
+    var canFloat = false
+        set(value) {
+            field = value
+            applyFloating()
+        }
+    private var floatWanted = prefs.getBoolean(KEY_FLOATING, true)
+    private var floating = false
+
+    private fun applyFloating() {
+        val now = canFloat && floatWanted
+        if (now == floating) return
+        floating = now
+        floatMask = null
+        layoutWidth = -1
+        needsFullFrame = true
+        requestFrame()
+    }
+    private val floatCard = RectF()
+    private var floatRadius = 0f
+    /** Opaque outside the card: erases what was drawn there, leaving a smooth rounded edge. */
+    private var floatMask: Bitmap? = null
+    /** The card's soft shadow, drawn only into the see-through margin. */
+    private var floatShadow: Bitmap? = null
+    private val floatErase = Paint().apply { xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_OUT) }
+    private val floatUnder = Paint().apply { color = Color.BLACK; xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_OVER) }
+    private val floatEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+
+    private fun floatMargin() = FLOAT_MARGIN_DP * density
+
+    /** Cuts the finished frame down to the card: rounded edge, hairline, shadow in the margin. */
+    private fun finishFloating(canvas: Canvas) {
+        val w = surfaceWidth
+        val h = surfaceHeight
+        if (w <= 0 || h <= 0) return
+        val mask = floatMask?.takeIf { it.width == w && it.height == h } ?: run {
+            val m = floatMargin()
+            floatCard.set(m * FLOAT_RAIL_SIDE, m, w - m, h - m)
+            floatRadius = min(FLOAT_RADIUS_DP * density, floatCard.height() / 2)
+            val soft = Paint(Paint.ANTI_ALIAS_FLAG)
+            floatShadow = Bitmap.createBitmap(w, h, Bitmap.Config.ALPHA_8).also {
+                // Light, like the rail's own: enough to lift the card off the map, no more.
+                soft.maskFilter = android.graphics.BlurMaskFilter(m * 0.8f, android.graphics.BlurMaskFilter.Blur.NORMAL)
+                soft.alpha = 58
+                val c = Canvas(it)
+                c.drawRoundRect(floatCard.left, floatCard.top + m * 0.2f, floatCard.right, floatCard.bottom + m * 0.2f, floatRadius, floatRadius, soft)
+                // Android Auto rounds the corners of the window itself and would cut the shadow off
+                // there, and the window's straight edges would cut it too. Fade it out in that same
+                // rounded shape, a little inside, so it ends softly everywhere.
+                val inset = m * 0.3f
+                val windowRadius = FLOAT_WINDOW_RADIUS_DP * density
+                c.drawRoundRect(inset, inset, w - inset, h - inset, windowRadius, windowRadius, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN)
+                    maskFilter = android.graphics.BlurMaskFilter(inset, android.graphics.BlurMaskFilter.Blur.NORMAL)
+                })
+            }
+            Bitmap.createBitmap(w, h, Bitmap.Config.ALPHA_8).also {
+                val c = Canvas(it)
+                c.drawColor(Color.BLACK)
+                c.drawRoundRect(floatCard, floatRadius, floatRadius, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR)
+                })
+                floatMask = it
+            }
+        }
+        // A hairline just inside the edge, so the card reads as a surface and not a cut-out.
+        floatEdge.strokeWidth = density
+        floatEdge.color = ink
+        floatEdge.alpha = 34
+        val half = density / 2
+        canvas.drawRoundRect(floatCard.left + half, floatCard.top + half, floatCard.right - half, floatCard.bottom - half, floatRadius - half, floatRadius - half, floatEdge)
+        // Only the band along the edge has anything to erase or shade; skip the card's middle.
+        canvas.save()
+        canvas.clipOutRect(floatCard.left + floatRadius, floatCard.top + floatRadius, floatCard.right - floatRadius, floatCard.bottom - floatRadius)
+        canvas.drawBitmap(mask, 0f, 0f, floatErase)
+        floatShadow?.let { canvas.drawBitmap(it, 0f, 0f, floatUnder) }
+        canvas.restore()
+    }
+
     /** Hides colour steps in the background; the debug preview can turn it off to compare. */
     var grain = true
     private val grainPaint = Paint().apply { xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.ADD) }
@@ -364,6 +517,16 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
                 onControl?.invoke(hit)
             }
             Control.OPTIONS -> setOptionsMode(true)
+            Control.LOOK -> {
+                // Auto -> Light -> Dark -> Auto. Saved like the phone app's chooser; the listener applies it.
+                val next = when (theme) {
+                    CarLook.AUTO -> CarLook.LIGHT
+                    CarLook.LIGHT -> CarLook.DARK
+                    else -> CarLook.AUTO
+                }
+                prefs.edit { putString(CarLook.KEY_THEME, next) }
+                setOptionsMode(true) // restart the idle timeout
+            }
             Control.ADJUST -> {
                 optionsMode = false
                 setSyncMode(true)
@@ -379,6 +542,13 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
             }
         }
         requestFrame()
+    }
+
+    /** Closes the timing or lyrics options row if one is open (the car's back button). */
+    fun closeOverlay(): Boolean {
+        if (!syncMode && !optionsMode) return false
+        setSyncMode(false)
+        return true
     }
 
     /** Shows or hides the sync controls in place of the playback footer. */
@@ -493,10 +663,27 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
             it.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: it.getBitmap(MediaMetadata.METADATA_KEY_ART)
                 ?: it.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
         }
-        val key = "$title|$artist|${art != null}"
+        // The picture itself is part of the key (a few sampled pixels), so a better copy sent later
+        // for the same song is taken too.
+        val key = "$title|$artist|${art?.let(::artSignature)}"
         if (key != artKey) {
-            artKey = key
-            setArt(art)
+            if (art == null && fullArt != null) {
+                // A new song's name usually arrives a moment before its cover. Keep the old picture
+                // and colours until it does, so they change once instead of blinking away between
+                // songs; only if no cover comes is the screen cleared of it.
+                if (noArtYet == null) {
+                    noArtYet = Runnable {
+                        noArtYet = null
+                        artKey = "$title|$artist|null"
+                        setArt(null)
+                    }.also { main.postDelayed(it, ART_GRACE_MS) }
+                }
+            } else {
+                noArtYet?.let(main::removeCallbacks)
+                noArtYet = null
+                artKey = key
+                setArt(art)
+            }
         }
         // Players send updates that change nothing on screen (the same song, playing on). Those
         // don't need a full redraw; the paced frames already keep the progress bar moving.
@@ -543,10 +730,18 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
                 }
             }
         }
+        fullArt = art
         thumb = art?.let { centerCrop(it, THUMB_PX) }
         thumbShader = thumb?.let { BitmapShader(it, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP) }
         accent = art?.let { runCatching { it.scale(1, 1).getPixel(0, 0) }.getOrNull() } ?: DEFAULT_ACCENT
     }
+
+    /** Cheap fingerprint of a picture: its size and nine pixels across it. */
+    private fun artSignature(art: Bitmap): String = runCatching {
+        var hash = art.width * 31 + art.height
+        for (i in 1..3) for (j in 1..3) hash = hash * 31 + art.getPixel(art.width * i / 4, art.height * j / 4)
+        hash.toString()
+    }.getOrDefault("?")
 
     private fun averageLuma(bmp: Bitmap): Float {
         val c = bmp.scale(1, 1).getPixel(0, 0)
@@ -747,7 +942,10 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
             FramePerf.begin(perfStart)
             val tonesFading = toneFade < 1f
             if (tonesFading) toneFade = min(1f, toneFade + dt / TONE_FADE_SEC)
-            animating = drawBackdrop(canvas, dt) || tonesFading
+            val dayTarget = if (lightMode) 1f else 0f
+            val dayFading = day != dayTarget
+            if (dayFading) day = if (dayTarget > day) min(1f, day + dt / DAY_FADE_SEC) else max(0f, day - dt / DAY_FADE_SEC)
+            animating = drawBackdrop(canvas, dt, dayFading) || tonesFading || dayFading
             FramePerf.mark(FramePerf.BACKDROP)
             if (animating && FramePerf.enabled) FramePerf.backdropAnim++
             controlBounds.clear() // re-registered by whatever is drawn this frame
@@ -755,9 +953,17 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
             waveRect = null
             if (isWide(area, u)) {
                 // Lyrics get the left 70% at full height; song, art and controls the right 30%.
-                val panel = Rect(area.right - (area.width() * PANEL_FRACTION).toInt(), area.top, area.right, area.bottom)
+                // With the cover as the side, the split is two thirds and one third.
+                val side = coverSide
+                // How short and wide the screen is: 0 for a tall card (about 5:3 or taller), 1 for a
+                // strip of 2:1 or wider. On a strip a third is too much cover: the lyrics run
+                // longer there and the picture would sit under them.
+                val strip = if (side) ((area.width().toFloat() / area.height() - SIDE_TALL_ASPECT) / (SIDE_STRIP_ASPECT - SIDE_TALL_ASPECT)).coerceIn(0f, 1f) else 0f
+                val share = if (side) 1f / 3f + (PANEL_FRACTION - 1f / 3f) * strip else PANEL_FRACTION
+                val panel = Rect(area.right - (area.width() * share).toInt(), area.top, area.right, area.bottom)
                 val lyricsArea = Rect(area.left, area.top, panel.left, area.bottom)
-                drawPanel(canvas, panel, u)
+                if (side && drawSideCover(canvas, panel, dt, strip)) animating = true
+                drawPanel(canvas, panel, u, overCover = side)
                 FramePerf.mark(FramePerf.PANEL)
                 val top = drawWarning(canvas, lyricsArea, u, lyricsArea.top + 14 * u)
                 val footer = if (syncMode) drawSyncFooter(canvas, lyricsArea, u, dt) else if (optionsMode) drawOptionsFooter(canvas, lyricsArea, u, dt) else drawFooter(canvas, lyricsArea, u, dt, compact = true)
@@ -785,6 +991,7 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
                     drawLyrics(canvas, area, headerBottom, footer.top, u, dt, centered = true) || animating
                 }
             }
+            if (floating) finishFloating(canvas)
             FramePerf.mark(FramePerf.LYRICS)
         } catch (e: Exception) {
             // A drawing bug must not crash the app: Android Auto hides a car app that keeps
@@ -830,7 +1037,11 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
         val full = Rect(0, 0, surfaceWidth, surfaceHeight)
         val visible = visibleArea?.takeUnless { it.isEmpty } ?: return full
         val isFullScreen = visible.width() >= surfaceWidth * 0.85f
-        return if (isFullScreen) Rect(visible.left, 0, visible.right, visible.bottom) else visible
+        val area = if (isFullScreen) Rect(visible.left, 0, visible.right, visible.bottom) else visible
+        if (!floating) return area
+        // Everything is laid out inside the card.
+        val m = floatMargin().toInt()
+        return Rect(area.left + (m * FLOAT_RAIL_SIDE).toInt(), area.top + m, area.right - m, area.bottom - m)
     }
 
     // ---- Drawing: background -----------------------------------------------------------------
@@ -853,13 +1064,14 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
      */
     private fun drawMovingBackdrop(canvas: Canvas) {
         val front = driftFront?.takeIf { it.width == surfaceWidth && it.height == surfaceHeight }
-        // A missing picture (first frame, new size) and each step of a cross-fade between covers are
-        // composed right away; the slow drift is started by drawFrame on its own timer.
-        if (front == null || driftComposedFade != backdropFade) {
+        // A missing picture (first frame, new size) and each step of a cross-fade (between covers,
+        // or between the dark and light look) are composed right away; the slow drift is started
+        // by drawFrame on its own timer.
+        if (front == null || driftComposedFade != backdropFade || driftComposedDay != day) {
             if (FramePerf.enabled && !driftBusy) { if (front == null) FramePerf.kickMissing++ else FramePerf.kickFade++ }
             composeDrift()
         }
-        if (front != null) canvas.drawBitmap(front, 0f, 0f, null) else canvas.drawColor(ColorUtils.blendARGB(accent, Color.BLACK, 0.6f))
+        if (front != null) canvas.drawBitmap(front, 0f, 0f, null) else canvas.drawColor(backdropBase(0.6f))
     }
 
     /**
@@ -877,7 +1089,9 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
         val fade = backdropFade
         val previousAlpha = if (current == null) 1f - fade else 1f
         val seconds = driftSeconds
-        val base = ColorUtils.blendARGB(accent, Color.BLACK, 0.6f)
+        val base = backdropBase(0.6f)
+        val dayNow = day
+        val greyNow = greyCover
         val scale = driftDownscale
         driftExecutor.execute {
             val started = if (FramePerf.enabled) System.nanoTime() else 0L
@@ -893,7 +1107,7 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
                 bc.drawColor(base)
                 previous?.let { drawDriftLayers(bc, it, previousAlpha, seconds, bw, bh) }
                 current?.let { drawDriftLayers(bc, it, fade, seconds, bw, bh) }
-                bc.drawRect(0f, 0f, bw.toFloat(), bh.toFloat(), scrimFor(bh, driftScrimPaint, driftScrimKey).also { driftScrimKey = it.second }.first)
+                bc.drawRect(0f, 0f, bw.toFloat(), bh.toFloat(), scrimFor(bh, driftScrimPaint, driftScrimKey, dayNow, greyNow).also { driftScrimKey = it.second }.first)
                 val full = if (small === target) bc else Canvas(target).also { it.drawBitmap(small, null, RectF(0f, 0f, w.toFloat(), h.toFloat()), driftStretchPaint) }
                 if (grain) drawGrain(full, w, h)
             }.onFailure { Log.w(TAG, "background composition failed", it) }
@@ -903,6 +1117,7 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
                 driftBack = driftFront
                 driftFront = target
                 driftComposedFade = fade
+                driftComposedDay = dayNow
                 driftBusy = false
                 requestFrame()
             }
@@ -949,7 +1164,7 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
         }
     }
 
-    private fun drawBackdrop(canvas: Canvas, dt: Float): Boolean {
+    private fun drawBackdrop(canvas: Canvas, dt: Float, dayFading: Boolean): Boolean {
         val w = surfaceWidth.toFloat()
         val h = surfaceHeight.toFloat()
         val animating = backdropFade < 1f
@@ -970,13 +1185,13 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
                 stillDirty = true
             }
         val sc = stillCanvas
-        if (sc != null && (stillDirty || animating)) {
+        if (sc != null && (stillDirty || animating || dayFading)) {
             fillPaint.shader = null
-            fillPaint.color = ColorUtils.blendARGB(accent, Color.BLACK, 0.75f)
+            fillPaint.color = backdropBase(0.75f)
             sc.drawRect(0f, 0f, w, h, fillPaint)
             previousBackdrop?.let { drawCover(sc, it, previousAlpha) }
             backdrop?.let { drawCover(sc, it, backdropFade) }
-            scrimKey = scrimFor(surfaceHeight, scrimPaint, scrimKey).second
+            scrimKey = scrimFor(surfaceHeight, scrimPaint, scrimKey, day, greyCover).second
             sc.drawRect(0f, 0f, w, h, scrimPaint)
             if (grain) drawGrain(sc, surfaceWidth, surfaceHeight)
             stillDirty = false
@@ -986,25 +1201,45 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
         return animating
     }
 
+    /** The flat colour behind the cover: the cover's average colour, pushed towards black (night) or white (day). */
+    private fun backdropBase(amount: Float) =
+        ColorUtils.blendARGB(ColorUtils.blendARGB(accent, Color.BLACK, amount), ColorUtils.blendARGB(accent, Color.WHITE, amount), day)
+
     /**
-     * Darkening gradient for a canvas of [height]; bright art gets more darkening so white
-     * lyrics stay readable. Rebuilds the shader only when height or brightness changes.
+     * The gradient laid over the cover so text stays readable on a canvas of [height]. At night it
+     * darkens (bright art more, for white lyrics); by day it is a white wash strong enough to bring
+     * the picture up to a bright pastel (dark art more, for dark lyrics), and close to white for a
+     * black-and-white cover, which would otherwise come out grey. Both are strongest at the bottom,
+     * under the controls. [dayAmount] 0..1 fades from one to the other. Rebuilds the shader only
+     * when something it depends on changes.
      */
-    private fun scrimFor(height: Int, paint: Paint, key: Pair<Int, Int>?): Pair<Paint, Pair<Int, Int>> {
+    private fun scrimFor(height: Int, paint: Paint, key: Pair<Int, Int>?, dayAmount: Float, grey: Float): Pair<Paint, Pair<Int, Int>> {
         val darken = (backdropLuma * 100).toInt() // 0 for dark art, up to 100 for white art
-        val newKey = height to darken
+        val dayStep = (dayAmount * 20).toInt()
+        val greyStep = if (dayStep == 0) 0 else (grey * 10).toInt()
+        val newKey = height to (darken + 1000 * dayStep + 100_000 * greyStep)
         if (key != newKey) {
             val extra = darken * 0.9f
-            paint.shader = LinearGradient(
-                0f, 0f, 0f, height.toFloat(),
-                intArrayOf(
-                    Color.argb((95 + extra).toInt().coerceAtMost(235), 0, 0, 0),
-                    Color.argb((125 + extra).toInt().coerceAtMost(235), 0, 0, 0),
-                    Color.argb((205 + extra * 0.4f).toInt().coerceAtMost(240), 0, 0, 0),
-                ),
-                floatArrayOf(0f, 0.5f, 1f),
-                Shader.TileMode.CLAMP,
+            val dark = intArrayOf(
+                Color.argb((95 + extra).toInt().coerceAtMost(235), 0, 0, 0),
+                Color.argb((125 + extra).toInt().coerceAtMost(235), 0, 0, 0),
+                Color.argb((205 + extra * 0.4f).toInt().coerceAtMost(240), 0, 0, 0),
             )
+            val colors = if (dayStep == 0) dark else {
+                val luma = darken / 100f
+                val g = greyStep / 10f
+                // The share of white that lifts the art's average brightness to a target, which is
+                // higher (whiter) for a grey cover.
+                fun wash(target: Float, greyTarget: Float, least: Int, greyLeast: Int): Int {
+                    val t = target + (greyTarget - target) * g
+                    val floor = (least + (greyLeast - least) * g).toInt()
+                    return Color.argb((((t - luma) / (1f - luma).coerceAtLeast(0.05f)) * 255).toInt().coerceIn(floor, 248), 255, 255, 255)
+                }
+                val light = intArrayOf(wash(0.87f, 0.94f, 170, 205), wash(0.90f, 0.955f, 185, 215), wash(0.95f, 0.975f, 215, 232))
+                val t = dayStep / 20f
+                IntArray(3) { ColorUtils.blendARGB(dark[it], light[it], t) }
+            }
+            paint.shader = LinearGradient(0f, 0f, 0f, height.toFloat(), colors, floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
         }
         return paint to newKey
     }
@@ -1059,10 +1294,12 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
         }
 
         var y = top + (blockHeight - textBlock) / 2 - titlePaint.ascent()
+        titlePaint.color = ink
         titlePaint.alpha = 255
         canvas.drawText(t, x, y, titlePaint)
         if (a.isNotEmpty()) {
             y += titlePaint.descent() - artistPaint.ascent()
+            artistPaint.color = ink
             artistPaint.alpha = 185
             canvas.drawText(a, x, y, artistPaint)
         }
@@ -1070,7 +1307,7 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
         val bx = x + textWidth + gap + btn / 2
         val by = top + blockHeight / 2
         fillPaint.shader = null
-        fillPaint.color = Color.WHITE
+        fillPaint.color = ink
         fillPaint.alpha = if (pressed == Control.VIDEO && pressAmount > 0f) 95 else 42
         canvas.drawCircle(bx, by, btn / 2, fillPaint)
         drawVideoMark(canvas, bx, by, btn * 0.5f, u)
@@ -1078,7 +1315,7 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
         controlBounds[Control.VIDEO] = RectF(bx - half, by - half, bx + half, by + half)
         // Lyrics options (timing, other lyrics) next to it.
         val ox = bx + btn + 10 * u
-        fillPaint.color = Color.WHITE
+        fillPaint.color = ink
         fillPaint.alpha = if (pressed == Control.OPTIONS && pressAmount > 0f) 95 else 42
         canvas.drawCircle(ox, by, btn / 2, fillPaint)
         drawTuneMark(canvas, ox, by, btn * 0.46f, u)
@@ -1097,14 +1334,14 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
     private fun drawPill(canvas: Canvas, rect: RectF, text: String, control: Control?, filled: Boolean) {
         val pressedNow = control != null && pressed == control && pressAmount > 0f
         fillPaint.shader = null
-        fillPaint.color = if (filled) toneLight else Color.WHITE
+        fillPaint.color = if (filled) tone else ink
         fillPaint.alpha = when {
             filled -> 255
             pressedNow -> 95
             else -> 42
         }
         canvas.drawRoundRect(rect, rect.height() / 2, rect.height() / 2, fillPaint)
-        pillPaint.color = if (filled) toneOnLight else Color.WHITE
+        pillPaint.color = if (filled) onTone else ink
         pillPaint.alpha = 255
         val baseline = rect.centerY() - (pillPaint.ascent() + pillPaint.descent()) / 2
         canvas.drawText(text, rect.centerX() - pillPaint.measureText(text) / 2, baseline, pillPaint)
@@ -1123,8 +1360,13 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
     /** Timing / Other lyrics / Done, with a line saying where the lyrics came from. */
     private fun drawOptionsFooter(canvas: Canvas, area: Rect, u: Float, dt: Float): Footer {
         if (pressAmount > 0f) pressAmount = max(0f, pressAmount - dt / PRESS_SEC)
-        val texts = arrayOf(res.getString(R.string.options_timing), res.getString(R.string.options_other_lyrics), res.getString(R.string.sync_done))
-        val controls = arrayOf(Control.ADJUST, Control.OTHER_LYRICS, Control.DONE)
+        val look = res.getString(R.string.options_look, res.getString(when (theme) {
+            CarLook.LIGHT -> R.string.theme_light
+            CarLook.DARK -> R.string.theme_dark
+            else -> R.string.theme_auto
+        }))
+        val texts = arrayOf(res.getString(R.string.options_timing), res.getString(R.string.options_other_lyrics), look, res.getString(R.string.sync_done))
+        val controls = arrayOf(Control.ADJUST, Control.OTHER_LYRICS, Control.LOOK, Control.DONE)
         pillPaint.textSize = 16 * u
         val pad = 22 * u
         val gap = 10 * u
@@ -1144,6 +1386,7 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
             x += widths[i] + gap
         }
         timePaint.textSize = 13 * u
+        timePaint.color = ink
         timePaint.alpha = 190
         val hint = TextUtils.ellipsize(sourceHint(), timePaint, area.width() - 32 * u, TextUtils.TruncateAt.END).toString()
         val hintY = cy - h / 2 - 14 * u
@@ -1194,6 +1437,7 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
         }
 
         timePaint.textSize = 13 * u
+        timePaint.color = ink
         timePaint.alpha = 190
         val hint = res.getString(R.string.sync_hint)
         val hintY = cy - h / 2 - 14 * u
@@ -1211,10 +1455,10 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
             val width = pillPaint.measureText(text) + 28 * u
             val rect = RectF(area.exactCenterX() - width / 2, top + 2 * u, area.exactCenterX() + width / 2, top + 2 * u + h)
             fillPaint.shader = null
-            fillPaint.color = Color.WHITE
+            fillPaint.color = ink
             fillPaint.alpha = 36
             canvas.drawRoundRect(rect, h / 2, h / 2, fillPaint)
-            pillPaint.color = Color.WHITE
+            pillPaint.color = ink
             pillPaint.alpha = 215
             canvas.drawText(text, rect.left + 14 * u, rect.centerY() - (pillPaint.ascent() + pillPaint.descent()) / 2, pillPaint)
             return rect.bottom + 4 * u
@@ -1232,9 +1476,9 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
 
         fillPaint.shader = null
         fillPaint.color = Color.rgb(0xFF, 0xB7, 0x4D) // amber
-        fillPaint.alpha = 60
+        fillPaint.alpha = (60 + 50 * day).toInt()
         canvas.drawRoundRect(rect, h / 2, h / 2, fillPaint)
-        pillPaint.color = Color.rgb(0xFF, 0xE0, 0xB2)
+        pillPaint.color = warningInk
         pillPaint.alpha = 255
         val baseline = rect.centerY() - (pillPaint.ascent() + pillPaint.descent()) / 2
         canvas.drawText(text, rect.left + 16 * u, baseline, pillPaint)
@@ -1243,7 +1487,7 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
         drawPill(canvas, adjustRect, adjust, Control.ADJUST, filled = false)
 
         val closeRect = RectF(rect.right - closeWidth, rect.top, rect.right, rect.bottom)
-        pillPaint.color = Color.rgb(0xFF, 0xE0, 0xB2)
+        pillPaint.color = warningInk
         canvas.drawText("✕", closeRect.centerX() - pillPaint.measureText("✕") / 2, baseline, pillPaint)
         controlBounds[Control.DISMISS] = RectF(closeRect).apply { inset(-8f, -8f) }
         return rect.bottom + 4 * u
@@ -1282,6 +1526,7 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
         } else if (loading) {
             // Length not known yet (YouTube Music sends it once the song loads): just say why it waits.
             timePaint.textSize = TIME_DP * u
+            timePaint.color = ink
             timePaint.alpha = 210
             val baseline = cy - playSize / 2 - (if (compact) 6 else 10) * u
             val text = loadingText()
@@ -1292,7 +1537,157 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
     }
 
     /** Wide layout: the right column with the album art and, under it, title and artist. */
-    private fun drawPanel(canvas: Canvas, panel: Rect, u: Float) {
+    /**
+     * The cover across the whole right third, top to bottom and out to the edge, its left side
+     * easing into the background, with a veil at the bottom for the song's name and buttons.
+     * Composed once per song and size. Between songs the old cover stays while the new one fades in
+     * over it; a song without a cover fades the old one away.
+     */
+    private fun drawSideCover(canvas: Canvas, panel: Rect, dt: Float, strip: Float): Boolean {
+        // On a tall card the fade reaches well into the lyrics' side and ends where the cover's
+        // own third begins. On a strip it only just crosses over, and finishes inside the cover's
+        // side instead: the lyrics keep a clean background.
+        val spill = SIDE_FADE + (SIDE_FADE_STRIP - SIDE_FADE) * strip
+        val within = SIDE_FADE_WITHIN_STRIP * strip
+        val left = panel.left - (panel.width() * spill).toInt()
+        val fadeW = (panel.width() * (spill + within)).toInt()
+        val w = surfaceWidth - left
+        val h = surfaceHeight
+        if (w <= 0 || h <= 0) return false
+        val src = fullArt
+        val key = src?.let { Triple(it, w, h) }
+        if (key != sideKey) {
+            sideKey = key
+            // What is on show becomes the picture underneath; the new one (or nothing) fades in over it.
+            sideOld = if (sideFade >= 0.5f) sideArt ?: sideOld else sideOld ?: sideArt
+            sideArt = src?.let { composeSide(it, w, h, fadeW) }
+            sideFade = 0f
+        }
+        val fading = sideFade < 1f
+        if (fading) sideFade = min(1f, sideFade + dt / BACKDROP_FADE_SEC)
+        // Ease the cross-fade: a straight line starts and stops too abruptly on a large picture.
+        val t = sideFade * sideFade * (3f - 2f * sideFade)
+        val old = sideOld?.takeIf { fading && it.width == w && it.height == h }
+        val new = sideArt
+        if (old != null && new != null) {
+            // Old to new is mixed first and drawn once. Drawing the new one over the old does not
+            // work here: where the picture is only part see-through (its faded left side) the old
+            // one keeps showing through the new, then vanishes in one frame when the fade ends.
+            val mix = sideMix?.takeIf { it.width == w && it.height == h }
+                ?: Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { sideMix = it; sideMixCanvas = Canvas(it) }
+            sideMixCanvas?.let { m ->
+                sideCopy.alpha = ((1f - t) * 255).toInt()
+                m.drawBitmap(old, 0f, 0f, sideCopy)
+                sideAdd.alpha = 255 - sideCopy.alpha
+                m.drawBitmap(new, 0f, 0f, sideAdd)
+            }
+            canvas.drawBitmap(mix, left.toFloat(), 0f, sidePaint)
+        } else if (old != null) {
+            // No cover for the new song: the old one fades away.
+            sidePaint.alpha = ((1f - t) * 255).toInt()
+            canvas.drawBitmap(old, left.toFloat(), 0f, sidePaint)
+        } else if (new != null) {
+            sidePaint.alpha = (t * 255).toInt()
+            canvas.drawBitmap(new, left.toFloat(), 0f, sidePaint)
+        }
+        if (!fading) {
+            sideOld = null
+            sideMix = null
+            sideMixCanvas = null
+        }
+        sidePaint.alpha = 255
+        // A veil rising from the bottom, in the background's own colour family (the cover's colour
+        // pushed towards black at night, white by day), so the text on it reads and the picture's
+        // bottom melts into the lyrics' side instead of ending in a grey or white patch.
+        val showing = if (sideArt != null) max(t, if (sideOld != null) 1f else 0f) else if (sideOld != null) 1f - t else 0f
+        if (showing > 0f) {
+            val veil = sideVeil?.takeIf { it.width == w && it.height == h } ?: composeVeil(w, h, fadeW)
+            if (veil != null) {
+                sideScrim.color = backdropBase(0.86f)
+                sideScrim.alpha = (showing * 255).toInt()
+                canvas.drawBitmap(veil, left.toFloat(), 0f, sideScrim)
+            }
+        }
+        return fading
+    }
+
+    /** 0..1 eased with no corner at either end: a fade made of this shows no line where it starts or stops. */
+    private fun ease(t: Float) = t * t * t * (t * (t * 6f - 15f) + 10f)
+
+    /** A left-to-right fade over [width] px that starts [from] of the way in, as gradient stops. */
+    private fun easedFade(width: Float, from: Float = 0f): LinearGradient {
+        val n = 24
+        val colors = IntArray(n + 1) { ((ease(((it / n.toFloat()) - from).coerceAtLeast(0f) / (1f - from)) * 255).toInt() shl 24) }
+        return LinearGradient(0f, 0f, width, 0f, colors, null, Shader.TileMode.CLAMP)
+    }
+
+    private fun composeSide(src: Bitmap, w: Int, h: Int, fadeW: Int): Bitmap? = runCatching {
+        Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { out ->
+            val c = Canvas(out)
+            // Fill the area, keeping the middle of the picture itself: covers made from a video
+            // frame come with black bars above and below, which would show as bands here.
+            val (barTop, barBottom) = blackBars(src)
+            val pictureH = src.height - barTop - barBottom
+            val scale = max(w / src.width.toFloat(), h / pictureH.toFloat())
+            shaderMatrix.reset()
+            shaderMatrix.postTranslate(0f, -barTop.toFloat())
+            shaderMatrix.postScale(scale, scale)
+            shaderMatrix.postTranslate((w - src.width * scale) / 2f, (h - pictureH * scale) / 2f)
+            c.drawBitmap(src, shaderMatrix, Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG))
+            // Left edge: from nothing to the whole picture along a smooth curve.
+            c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), Paint(Paint.DITHER_FLAG).apply {
+                xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN)
+                shader = easedFade(fadeW.toFloat())
+            })
+        }
+    }.getOrNull()
+
+    /**
+     * Rows of plain black at the top and bottom of a cover (the bars around a video frame), as two
+     * heights in pixels. At most a third of the picture each, and nothing if it can't be read.
+     */
+    private fun blackBars(art: Bitmap): Pair<Int, Int> = runCatching {
+        val row = IntArray(art.width)
+        fun isBar(y: Int): Boolean {
+            art.getPixels(row, 0, art.width, 0, y, art.width, 1)
+            var i = 0
+            while (i < row.size) {
+                val p = row[i]
+                if ((p shr 16 and 0xFF) > 22 || (p shr 8 and 0xFF) > 22 || (p and 0xFF) > 22) return false
+                i += 4
+            }
+            return true
+        }
+        val limit = art.height / 3
+        var top = 0
+        while (top < limit && isBar(top)) top++
+        var bottom = 0
+        while (bottom < limit && isBar(art.height - 1 - bottom)) bottom++
+        // A dark picture is not a pair of bars: both must be there, and alike in height.
+        if (top < 4 || bottom < 4 || abs(top - bottom) > max(6, art.height / 20)) 0 to 0 else (top + 1) to (bottom + 1)
+    }.getOrDefault(0 to 0)
+
+    private fun composeVeil(w: Int, h: Int, fadeW: Int): Bitmap? = runCatching {
+        Bitmap.createBitmap(w, h, Bitmap.Config.ALPHA_8).also { out ->
+            val c = Canvas(out)
+            // It is nearly solid by the time it reaches the song's name: covers often carry their
+            // own lettering along the bottom, which must not read through the text and buttons.
+            val top = h * 0.36f
+            val n = 16
+            c.drawRect(0f, top, w.toFloat(), h.toFloat(), Paint(Paint.DITHER_FLAG).apply {
+                shader = LinearGradient(0f, top, 0f, h.toFloat(), IntArray(n + 1) { ((ease((it / n.toFloat() * 1.45f).coerceAtMost(1f)) * 0.95f * 255).toInt() shl 24) }, null, Shader.TileMode.CLAMP)
+            })
+            // To the left it comes in later than the picture does, so where the picture is still
+            // faint there is no veil either: no patch in the corner where the two fades meet.
+            c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), Paint(Paint.DITHER_FLAG).apply {
+                xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN)
+                shader = easedFade(fadeW * 1.15f, from = 0.3f)
+            })
+            sideVeil = out
+        }
+    }.getOrNull()
+
+    private fun drawPanel(canvas: Canvas, panel: Rect, u: Float, overCover: Boolean = false) {
         val pad = 18 * u
         val innerW = panel.width() - 2 * pad
         titlePaint.textSize = 19 * u
@@ -1304,10 +1699,12 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
         val videoGap = 12 * u
         val videoBlock = if (title.isEmpty()) 0f else videoGap + videoH
         var art = min(innerW, panel.height() - 2 * pad - titleH - artistH - textGap - videoBlock)
-        if (thumbShader == null || art < 72 * u) art = 0f
+        if (thumbShader == null || art < 72 * u || overCover) art = 0f
         val colW = if (art > 0f) art else innerW
         val colL = panel.exactCenterX() - colW / 2
         var y = panel.top + (panel.height() - (titleH + artistH + videoBlock + if (art > 0f) art + textGap else 0f)) / 2
+        // Over the cover itself, the song's name and buttons sit at the bottom, on the veil.
+        if (overCover) y = panel.bottom - pad - (titleH + artistH + videoBlock)
 
         if (art > 0f) {
             val shader = thumbShader!!
@@ -1321,9 +1718,11 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
             fillPaint.shader = null
             y += art + textGap
         }
+        titlePaint.color = ink
         titlePaint.alpha = 255
         canvas.drawText(TextUtils.ellipsize(title, titlePaint, colW, TextUtils.TruncateAt.END).toString(), colL, y - titlePaint.ascent(), titlePaint)
         if (artistH > 0f) {
+            artistPaint.color = ink
             artistPaint.alpha = 200
             val baseline = y + titleH - artistPaint.ascent()
             canvas.drawText(TextUtils.ellipsize(artist, artistPaint, colW, TextUtils.TruncateAt.END).toString(), colL, baseline, artistPaint)
@@ -1331,6 +1730,8 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
             // room from the artist: it is left out when the two don't fit side by side.
             val label = player.label
             playerPaint.textSize = 12 * u
+            playerPaint.color = ink
+            playerPaint.alpha = 120
             val labelW = playerPaint.measureText(label)
             if (label.isNotEmpty() && artistPaint.measureText(artist) + 12 * u + labelW <= colW) {
                 canvas.drawText(label, colL + colW - labelW, baseline, playerPaint)
@@ -1345,6 +1746,15 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
             val gapX = 8 * u
             val each = min((colW - gapX) / 2, max(pillPaint.measureText(video), pillPaint.measureText(lyrics)) + videoH * 1.7f)
             if (pillPaint.measureText(video) + videoH * 1.3f > each) pillPaint.textSize *= 0.88f
+            if (overCover) {
+                // On the picture the two buttons get a backing of the background's colour, so
+                // whatever is behind them never mixes with their labels.
+                fillPaint.shader = null
+                fillPaint.color = backdropBase(0.86f)
+                fillPaint.alpha = 190
+                canvas.drawRoundRect(colL, top, colL + each, top + videoH, videoH / 2, videoH / 2, fillPaint)
+                canvas.drawRoundRect(colL + each + gapX, top, colL + 2 * each + gapX, top + videoH, videoH / 2, videoH / 2, fillPaint)
+            }
             drawIconPill(canvas, RectF(colL, top, colL + each, top + videoH), video, u, Control.VIDEO) { cx, cy, size -> drawVideoMark(canvas, cx, cy, size, u) }
             drawIconPill(canvas, RectF(colL + each + gapX, top, colL + 2 * each + gapX, top + videoH), lyrics, u, Control.OPTIONS) { cx, cy, size -> drawTuneMark(canvas, cx, cy, size * 0.9f, u) }
         }
@@ -1352,11 +1762,11 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
 
     /** Three sliders: the mark for the lyrics options (timing, other lyrics). */
     private fun drawTuneMark(canvas: Canvas, cx: Float, cy: Float, size: Float, u: Float) {
-        strokePaint.color = Color.WHITE
+        strokePaint.color = ink
         strokePaint.alpha = 255
         strokePaint.strokeWidth = 1.8f * u
         fillPaint.shader = null
-        fillPaint.color = Color.WHITE
+        fillPaint.color = ink
         fillPaint.alpha = 255
         val knobs = floatArrayOf(0.25f, -0.2f, 0.1f)
         for (i in 0..2) {
@@ -1372,11 +1782,11 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
      */
     private fun drawVideoMark(canvas: Canvas, cx: Float, cy: Float, width: Float, u: Float) {
         val h = width * 0.72f
-        strokePaint.color = Color.WHITE
+        strokePaint.color = ink
         strokePaint.alpha = 255
         strokePaint.strokeWidth = 2f * u
         canvas.drawRoundRect(cx - width / 2, cy - h / 2, cx + width / 2, cy + h / 2, h * 0.28f, h * 0.28f, strokePaint)
-        drawSymbol(canvas, Symbols.play, cx + width * 0.03f, cy, h * 0.62f, Color.WHITE)
+        drawSymbol(canvas, Symbols.play, cx + width * 0.03f, cy, h * 0.62f, ink)
     }
 
     /** A pill with a small drawn mark and a label, e.g. "Video" or "Lyrics" under the song details. */
@@ -1386,7 +1796,7 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
         val textWidth = pillPaint.measureText(label)
         val left = rect.centerX() - (size + 6 * u + textWidth) / 2
         mark(left + size / 2, rect.centerY(), size)
-        pillPaint.color = Color.WHITE
+        pillPaint.color = ink
         pillPaint.alpha = 255
         val baseline = rect.centerY() - (pillPaint.ascent() + pillPaint.descent()) / 2
         canvas.drawText(label, left + size + 6 * u, baseline, pillPaint)
@@ -1408,12 +1818,12 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
         val w = pillW * ps
         val h = playSize * ps
         fillPaint.shader = null
-        fillPaint.color = toneLight
+        fillPaint.color = tone
         canvas.drawRoundRect(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2, h / 2, h / 2, fillPaint)
-        if (loading) drawSpinner(canvas, cx, cy, h * 0.5f, toneOnLight)
-        else drawSymbol(canvas, if (isPlaying) Symbols.pause else Symbols.play, cx, cy, h * 0.56f, toneOnLight)
-        drawSymbol(canvas, Symbols.skipPrevious, prevX, cy, sideSize * 0.8f * pressScale(Control.PREVIOUS), Color.WHITE, 235)
-        drawSymbol(canvas, Symbols.skipNext, nextX, cy, sideSize * 0.8f * pressScale(Control.NEXT), Color.WHITE, 235)
+        if (loading) drawSpinner(canvas, cx, cy, h * 0.5f, onTone)
+        else drawSymbol(canvas, if (isPlaying) Symbols.pause else Symbols.play, cx, cy, h * 0.56f, onTone)
+        drawSymbol(canvas, Symbols.skipPrevious, prevX, cy, sideSize * 0.8f * pressScale(Control.PREVIOUS), ink, 235)
+        drawSymbol(canvas, Symbols.skipNext, nextX, cy, sideSize * 0.8f * pressScale(Control.NEXT), ink, 235)
 
         // Tap areas at least 48dp (Android Auto's minimum), whatever the drawn size.
         val half = max(sideSize / 2 + 4 * u, 24 * u)
@@ -1456,10 +1866,10 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
             else -> return
         }
         val scale = if (pressed == control) 1f - 0.16f * pressAmount else 1f
-        drawSymbol(canvas, path, x, cy, 26 * u * scale, if (active) toneLight else Color.WHITE, if (active) 255 else 200)
+        drawSymbol(canvas, path, x, cy, 26 * u * scale, if (active) tone else ink, if (active) 255 else 200)
         // On/off isn't shown by colour alone: an active shuffle/repeat also gets a dot underneath.
         if (active && control != Control.DISLIKE) {
-            fillPaint.color = toneLight
+            fillPaint.color = tone
             canvas.drawCircle(x, cy + 18 * u, 2.5f * u, fillPaint)
         }
         controlBounds[control] = RectF(x - 24 * u, cy - 24 * u, x + 24 * u, cy + 24 * u)
@@ -1474,7 +1884,7 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
             else -> if (state) Symbols.thumbUpFilled else Symbols.thumbUp
         }
         drawSymbol(canvas, symbol, cx, cy, 28 * u * scale,
-            if (state) toneLight else Color.WHITE, if (state) 255 else 230)
+            if (state) tone else ink, if (state) 255 else 230)
         controlBounds[Control.LIKE] = RectF(cx - 24 * u, cy - 24 * u, cx + 24 * u, cy + 24 * u)
     }
 
@@ -1494,7 +1904,7 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
         val gap = 7 * u
 
         strokePaint.strokeWidth = stroke
-        strokePaint.color = Color.WHITE
+        strokePaint.color = ink
         strokePaint.alpha = 110 // ~3:1 on the dark scrim, like any control boundary
         if ((end - playedX) * dir > gap) canvas.drawLine(playedX + dir * gap, barY, end, barY, strokePaint)
 
@@ -1502,7 +1912,7 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
         val wavelength = WAVE_LENGTH_DP * u
         val playedEnd = playedX - dir * gap
         if ((playedEnd - start) * dir > 0f) {
-            strokePaint.color = toneLight
+            strokePaint.color = tone
             if (amplitude < 0.3f) {
                 canvas.drawLine(start, barY, playedEnd, barY, strokePaint)
             } else {
@@ -1519,7 +1929,7 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
             }
         }
         fillPaint.shader = null
-        fillPaint.color = toneLight
+        fillPaint.color = tone
         val thumbW = 4.5f * u
         val thumbH = 18 * u
         canvas.drawRoundRect(playedX - thumbW / 2, barY - thumbH / 2, playedX + thumbW / 2, barY + thumbH / 2, thumbW / 2, thumbW / 2, fillPaint)
@@ -1529,6 +1939,7 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
         progressFlipped = false
         progressBounds = RectF(left - 12 * u, barY - 22 * u, right + 12 * u, barY + 18 * u)
 
+        timePaint.color = ink
         timePaint.alpha = 210
         val elapsed = formatTime(positionNow())
         val total = formatTime(durationMs)
@@ -1635,7 +2046,7 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
         lyricsBounds = null
         val text = message ?: return
         linePaint.textSize = 22 * u
-        linePaint.color = Color.WHITE // lyric lines leave it tinted
+        linePaint.color = ink // lyric lines leave it tinted
         linePaint.alpha = 190
         val width = min(area.width() - 80 * u, 640 * u).toInt().coerceAtLeast(1)
         val layout = StaticLayout.Builder.obtain(text, 0, text.length, linePaint, width)
@@ -1648,7 +2059,7 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
         canvas.restore()
         // Brand mark under the message: "7x Lyrics" in the 7X amber.
         linePaint.textSize = 15 * u
-        linePaint.color = BRAND_AMBER
+        linePaint.color = CoverTones.blend(BRAND_AMBER, BRAND_AMBER_DEEP, day)
         linePaint.alpha = 220
         val mark = res.getString(R.string.app_name)
         canvas.drawText(mark, area.exactCenterX() - linePaint.measureText(mark) / 2, textTop + layout.height + 30 * u, linePaint)
@@ -1720,7 +2131,9 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
         sweepRect = null
         lineHits.clear()
         lyricsBounds = RectF(area.left.toFloat(), top, area.right.toFloat(), bottom)
-        val currentLineColor = CoverTones.blend(Color.WHITE, toneLight, CURRENT_LINE_TINT)
+        val currentLineColor = CoverTones.blend(ink, tone, CURRENT_LINE_TINT)
+        // By day the other lines are darker and less faded: a bright screen in sunlight needs more contrast.
+        val lineTone = if (day <= 0f) tone else CoverTones.blend(tone, ink, DAY_LINE_DEEPEN * day)
 
         canvas.save()
         canvas.clipRect(area.left.toFloat(), top, area.right.toFloat(), bottom)
@@ -1736,8 +2149,9 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
             val edge = (min(centre - top, bottom - centre) / fadeZone).coerceIn(0f, 1f)
             // Neighbouring lines take the cover's pastel tone; the line being sung blends towards
             // near-white (keeping a hint of the tone) so it stays the most readable thing on screen.
-            linePaint.color = CoverTones.blend(toneLight, currentLineColor, emphasis[i])
-            val alpha = (base + (1f - base) * emphasis[i]) * edge
+            linePaint.color = CoverTones.blend(lineTone, currentLineColor, emphasis[i])
+            val shown = base + (1f - base) * DAY_LINE_LIFT * day
+            val alpha = (shown + (1f - shown) * emphasis[i]) * edge
             val sweep = sweepProgress(i)
             if (centre in top..bottom && !estimated) lineHits += RectF(left, lineTop, left + width, lineTop + heights[i]) to i
 
@@ -1842,10 +2256,24 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
         val DEFAULT_ACCENT = Color.rgb(0x3A, 0x2F, 0x5C)
         /** 7X brand amber (7xdevs.com). */
         val BRAND_AMBER = Color.rgb(0xF5, 0xA5, 0x24)
+        /** The same amber, dark enough to read on a bright background. */
+        val BRAND_AMBER_DEEP = Color.rgb(0xA8, 0x62, 0x00)
         val TEXT_SCALES = floatArrayOf(0.85f, 1f, 1.2f)
         const val KEY_TEXT_SCALE = "text_scale"
         const val MUSIC_NOTE = "♪"
         const val KEY_MOVING_BACKGROUND = "moving_background"
+        const val KEY_FLOATING = "floating_card"
+        const val KEY_COVER_SIDE = "cover_side"
+        /** Cover side: how far the fade reaches into the lyrics, as a share of the cover's third. */
+        const val SIDE_FADE = 0.7f
+        /** On a short, wide screen: how far the fade crosses into the lyrics, and how far it runs into the cover's own side. */
+        const val SIDE_FADE_STRIP = 0.22f
+        const val SIDE_FADE_WITHIN_STRIP = 0.38f
+        /** Width to height of the lyrics screen: at or below the first it is a tall card, at or above the second a strip. */
+        const val SIDE_TALL_ASPECT = 1.72f
+        const val SIDE_STRIP_ASPECT = 2.0f
+        /** How long a new song may take to send its cover before the old one is taken away. */
+        const val ART_GRACE_MS = 1_500L
 
         const val LINE_DP = 34f
         /** Share of a wide screen given to the now-playing column (lyrics get the rest). */
@@ -1873,8 +2301,20 @@ class LyricsRenderer(context: Context) : SurfaceCallback {
         /** A playing screen that hasn't drawn for this long is considered stuck. */
         const val STALL_MS = 2_000L
         const val TONE_FADE_SEC = 0.6f
+        /** Floating card: the gap around it, as the rail next to it has, and corners rounded like the rail's ends. */
+        const val FLOAT_MARGIN_DP = 10f
+        const val FLOAT_RADIUS_DP = 38f
+        /** A little more than the 24dp Android Auto rounds an app's window by: the shadow stays inside it. */
+        const val FLOAT_WINDOW_RADIUS_DP = 34f
+        /** The side facing the rail gets a smaller gap: the rail brings its own. */
+        const val FLOAT_RAIL_SIDE = 0.4f
+        /** Fade between the dark and the light look. */
+        const val DAY_FADE_SEC = 0.5f
         /** How much of the cover tone shows in the current lyric line (0 = pure white). */
         const val CURRENT_LINE_TINT = 0.3f
+        /** Light look: how far the other lines' colour moves towards the ink, and how much less they fade. */
+        const val DAY_LINE_DEEPEN = 0.35f
+        const val DAY_LINE_LIFT = 0.2f
         /** Brightness of the not-yet-sung part of the current line, relative to the sung part. */
         const val SWEEP_DIM = 0.45f
         /** Play/pause pill width relative to its height. */

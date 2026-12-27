@@ -47,6 +47,30 @@ class RendererPreviewActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // --es moving on|off|unset: the moving-background setting, to check the still background.
+        intent.getStringExtra("moving")?.let {
+            getSharedPreferences("lyrics_view", MODE_PRIVATE).edit().apply {
+                if (it == "unset") remove("moving_background") else putBoolean("moving_background", it == "on")
+            }.apply()
+        }
+        // --es cover on|off|unset: the cover as the right third (a look being tried).
+        intent.getStringExtra("cover")?.let {
+            getSharedPreferences("lyrics_view", MODE_PRIVATE).edit().apply {
+                if (it == "unset") remove("cover_side") else putBoolean("cover_side", it == "on")
+            }.apply()
+        }
+        // --es floating on|off|unset: the Floating card setting.
+        intent.getStringExtra("floating")?.let {
+            getSharedPreferences("lyrics_view", MODE_PRIVATE).edit().apply {
+                if (it == "unset") remove("floating_card") else putBoolean("floating_card", it == "on")
+            }.apply()
+        }
+        // --es theme auto|light|dark sets the car screen's look, as the phone app's chooser does
+        // (which needs an unlocked phone). With --ez only true nothing else is shown.
+        intent.getStringExtra("theme")?.let {
+            getSharedPreferences("lyrics_view", MODE_PRIVATE).edit().putString("theme", it).apply()
+            if (intent.getBooleanExtra("only", false)) { finish(); return }
+        }
         // Usable while the phone is locked: it only shows the demo songs.
         setShowWhenLocked(true)
         setTurnScreenOn(true)
@@ -108,6 +132,8 @@ class RendererPreviewActivity : ComponentActivity() {
     }
 
     private fun handle(intent: Intent) {
+        // Day/night: --ez night false reports a daytime car; the look itself follows the app's setting.
+        if (intent.hasExtra("night")) renderer.setCarNight(intent.getBooleanExtra("night", true))
         if (intent.hasExtra("tapx")) renderer.onClick(intent.getIntExtra("tapx", 0).toFloat(), intent.getIntExtra("tapy", 0).toFloat())
         if (intent.getBooleanExtra("shot", false)) view.postDelayed(::save, 900)
     }
@@ -152,7 +178,7 @@ class RendererPreviewActivity : ComponentActivity() {
 
     override fun onDestroy() {
         scope.cancel()
-        renderer.release()
+        if (::renderer.isInitialized) renderer.release()
         super.onDestroy()
     }
 

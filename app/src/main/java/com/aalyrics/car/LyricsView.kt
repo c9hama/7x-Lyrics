@@ -12,4 +12,12 @@ object LyricsView {
     internal fun setOpen(open: Boolean) {
         _isOpen.value = open
     }
+
+    private val _onCar = MutableStateFlow(false)
+    /** Whether the lyrics screen is showing on a car right now, in either kind of car app. */
+    val onCar: StateFlow<Boolean> = _onCar.asStateFlow()
+
+    internal fun setOnCar(showing: Boolean) {
+        _onCar.value = showing
+    }
 }

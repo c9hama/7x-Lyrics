@@ -7,5 +7,9 @@
             android:exported="true"
             android:launchMode="singleTop"
             android:screenOrientation="landscape" />
+        <activity
+            android:name="com.aalyrics.MainPreviewActivity"
+            android:exported="true"
+            android:theme="@style/Theme.SevenXLyrics" />
     </application>
 </manifest>

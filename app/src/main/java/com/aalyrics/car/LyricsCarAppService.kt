@@ -34,6 +34,13 @@ class LyricsCarAppService : CarAppService() {
 }
 
 private class LyricsSession : Session() {
+    private var renderer: LyricsRenderer? = null
+
+    /** The host's day/night state (the car's, unless the driver fixed it in Android Auto). */
+    override fun onCarConfigurationChanged(newConfiguration: android.content.res.Configuration) {
+        renderer?.setCarNight(carContext.isDarkMode)
+    }
+
     override fun onCreateScreen(intent: Intent): Screen {
         CrashLog.install(carContext)
         CarKeepAliveService.start(carContext)
@@ -41,7 +48,8 @@ private class LyricsSession : Session() {
         LyricsEngine.start(carContext)
         AppSettings.load(carContext)
 
-        val renderer = LyricsRenderer(carContext)
+        val renderer = LyricsRenderer(carContext).also { this.renderer = it }
+        renderer.setCarNight(carContext.isDarkMode)
         // Nav apps must handle "stop navigation"; there's nothing to stop here.
         carContext.getCarService(NavigationManager::class.java).setNavigationManagerCallback(
             object : NavigationManagerCallback {}
@@ -65,7 +73,7 @@ private class LyricsSession : Session() {
                 LyricsRenderer.Control.VIDEO ->
                     CarToast.makeText(carContext, R.string.video_needs_full_app, CarToast.LENGTH_LONG).show()
                 // Handled inside the renderer (show/hide the sync controls).
-                LyricsRenderer.Control.ADJUST, LyricsRenderer.Control.DONE, LyricsRenderer.Control.OPTIONS -> Unit
+                LyricsRenderer.Control.ADJUST, LyricsRenderer.Control.DONE, LyricsRenderer.Control.OPTIONS, LyricsRenderer.Control.LOOK -> Unit
             }
         }
         renderer.onSeek = { positionMs -> NowPlayingTracker.state.value.controller?.transportControls?.seekTo(positionMs) }
@@ -79,10 +87,15 @@ private class LyricsSession : Session() {
                 // Register on every start, not just once: when Android Auto revives the app on
                 // connect, the first registration can fail because the host isn't ready yet.
                 carContext.getCarService(AppManager::class.java).setSurfaceCallback(renderer)
+                renderer.setCarNight(carContext.isDarkMode)
                 LyricsView.setOpen(true)
+                LyricsView.setOnCar(true)
             }
 
-            override fun onStop(owner: LifecycleOwner) = LyricsView.setOpen(false)
+            override fun onStop(owner: LifecycleOwner) {
+                LyricsView.setOpen(false)
+                LyricsView.setOnCar(false)
+            }
             override fun onDestroy(owner: LifecycleOwner) {
                 renderer.release()
                 CarKeepAliveService.stop(carContext)

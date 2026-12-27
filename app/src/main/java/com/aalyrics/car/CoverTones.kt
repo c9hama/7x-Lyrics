@@ -108,6 +108,15 @@ object CoverTones {
         return (0xFF shl 24) or (ch(r1) shl 16) or (ch(g1) shl 8) or ch(b1)
     }
 
+    /**
+     * A deep, clearly coloured shade of [color]'s hue, for accents on a bright background (where
+     * the pastel would vanish). Greys stay grey.
+     */
+    fun deep(color: Int): Int {
+        val (h, s, _) = rgbToHsl(color)
+        return hsl(h, if (s < 0.08f) 0f else (s * 1.4f).coerceIn(0.45f, 0.8f), 0.32f)
+    }
+
     /** Linear blend of two ARGB colours. */
     fun blend(from: Int, to: Int, t: Float): Int {
         fun mix(shift: Int) = (((from shr shift and 0xFF) * (1f - t)) + ((to shr shift and 0xFF) * t)).toInt()

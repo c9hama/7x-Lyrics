@@ -4,6 +4,7 @@
 #   DRIFT=1|2|4 tries the moving background at full, half or quarter resolution.
 #   GRAIN=0 turns off the grain that hides colour steps in the background.
 #   DEPTH=16 draws in 16-bit colour, as the car screen did up to 0.0.9.
+#   LOOK=light|dark measures that look (it sets the app's Car screen look; set it back afterwards).
 # Drawing: the debug preview draws the demo song for [seconds] at two car sizes and reports
 # time per frame by layer (milliseconds), frames per second, CPU and memory.
 # Lookups: plays four fixed songs (muted, cache cleared for them) and reports how long each
@@ -26,7 +27,7 @@ for size in "800 400" "1920 720"; do
   a shell "run-as $PKG sh -c 'mkdir -p files; echo en > files/demo; rm -f files/bench.txt'"
   echo "battery_temp=$(a shell dumpsys battery | grep -oE "temperature: [0-9]+" | grep -oE "[0-9]+")"
   a shell am force-stop $PKG
-  a shell am start -n $ACT --ei w $1 --ei h $2 --ei dpi 160 --ei bench $SEC ${DRIFT:+--ei drift $DRIFT} ${GRAIN:+--ei grain $GRAIN} ${DEPTH:+--ei depth $DEPTH} >/dev/null
+  a shell am start -n $ACT --ei w $1 --ei h $2 --ei dpi 160 --ei bench $SEC ${DRIFT:+--ei drift $DRIFT} ${GRAIN:+--ei grain $GRAIN} ${DEPTH:+--ei depth $DEPTH} ${LOOK:+--es theme $LOOK} >/dev/null
   sleep $((SEC + 6))
   a shell "run-as $PKG cat files/bench.txt"
   car_connected && echo "WARNING: a car screen connected during this run; its drawing is included above."

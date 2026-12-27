@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- On the amber marker: ink. Elsewhere on the bar: the soft content colour. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:color="@color/on_accent" android:state_selected="true" />
+    <item android:color="@color/content_soft" />
+</selector>

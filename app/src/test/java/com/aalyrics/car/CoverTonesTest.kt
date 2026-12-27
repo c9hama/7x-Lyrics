@@ -45,4 +45,19 @@ class CoverTonesTest {
         assertEquals(0.6f, s, 0.02f)
         assertEquals(0.5f, l, 0.02f)
     }
+
+    @Test
+    fun deepShadeKeepsTheHueAndIsDarkEnoughForABrightBackground() {
+        val tones = CoverTones.fromPixels(IntArray(64) { 0xFF2255CC.toInt() })
+        val deep = CoverTones.deep(tones.onLight)
+        assertEquals(hue(tones.onLight), hue(deep), 3f)
+        assertEquals(0.32f, lightness(deep), 0.02f)
+        assertTrue(CoverTones.rgbToHsl(deep).second >= 0.45f)
+    }
+
+    @Test
+    fun deepShadeOfGreyStaysGrey() {
+        val deep = CoverTones.deep(CoverTones.NEUTRAL.onLight)
+        assertEquals(0f, CoverTones.rgbToHsl(deep).second, 0.01f)
+    }
 }

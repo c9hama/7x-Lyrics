@@ -1,24 +1,115 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 7X brand: ink navy and amber (from 7xdevs.com). -->
-    <color name="brand_ink">#14213D</color>
-    <color name="brand_ink_soft">#2A3756</color>
-    <color name="brand_amber">#F5A524</color>
-    <color name="brand_amber_deep">#C7820C</color>
-    <color name="brand_page">#F4F6FA</color>
-
-    <style name="Theme.SevenXLyrics" parent="@android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:colorPrimary">@color/brand_ink</item>
-        <item name="android:colorPrimaryDark">@color/brand_ink</item>
-        <item name="android:colorAccent">@color/brand_amber_deep</item>
-        <item name="android:windowBackground">@color/brand_page</item>
-        <item name="android:statusBarColor">@color/brand_ink</item>
-        <item name="android:textColorPrimary">@color/brand_ink</item>
-        <item name="android:buttonStyle">@style/Button.SevenX</item>
+    <!-- Light by day, dark at night: the base theme differs (values-night), the roles in colors.xml do the rest. -->
+    <style name="Theme.SevenXLyrics.Base" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowLightStatusBar">true</item>
     </style>
 
-    <style name="Button.SevenX" parent="@android:style/Widget.Material.Button.Colored">
-        <item name="android:backgroundTint">@color/brand_amber</item>
-        <item name="android:textColor">@color/brand_ink</item>
+    <style name="Theme.SevenXLyrics" parent="Theme.SevenXLyrics.Base">
+        <item name="android:colorPrimary">@color/brand_ink</item>
+        <item name="android:colorPrimaryDark">@color/page</item>
+        <item name="android:colorAccent">@color/accent_text</item>
+        <item name="android:windowBackground">@color/page</item>
+        <item name="android:statusBarColor">@color/page</item>
+        <item name="android:navigationBarColor">@color/page</item>
+        <item name="android:textColorPrimary">@color/content</item>
+        <item name="android:textColorSecondary">@color/content_soft</item>
+        <item name="android:textColorHint">@color/content_soft</item>
+        <item name="android:buttonStyle">@style/Widget.SevenX.Button</item>
+        <item name="android:borderlessButtonStyle">@style/Widget.SevenX.Button.Text</item>
+    </style>
+
+    <!-- Roots of the two families, so the dotted names below have a parent. -->
+    <style name="Widget.SevenX" parent="" />
+    <style name="Text.SevenX" parent="" />
+
+    <!-- Buttons: quiet by default; one amber "Primary" per card; "Text" for minor actions. Sentence case. -->
+    <style name="Widget.SevenX.Button" parent="@android:style/Widget.Material.Button">
+        <item name="android:background">@drawable/btn_tonal</item>
+        <item name="android:textColor">@color/button_text</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:minWidth">64dp</item>
+        <item name="android:paddingStart">20dp</item>
+        <item name="android:paddingEnd">20dp</item>
+        <item name="android:stateListAnimator">@null</item>
+    </style>
+
+    <style name="Widget.SevenX.Button.Primary">
+        <item name="android:background">@drawable/btn_primary</item>
+        <item name="android:textColor">@color/on_accent</item>
+    </style>
+
+    <style name="Widget.SevenX.Button.Text">
+        <item name="android:background">@drawable/btn_text</item>
+        <item name="android:textColor">@color/accent_text</item>
+        <item name="android:paddingStart">12dp</item>
+        <item name="android:paddingEnd">12dp</item>
+    </style>
+
+    <!-- A group of related things. -->
+    <style name="Widget.SevenX.Card">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">12dp</item>
+        <item name="android:background">@drawable/bg_card</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:paddingStart">16dp</item>
+        <item name="android:paddingEnd">16dp</item>
+        <item name="android:paddingTop">14dp</item>
+        <item name="android:paddingBottom">14dp</item>
+    </style>
+
+    <style name="Text.SevenX.CardTitle" parent="@android:style/TextAppearance.Material.Body2">
+        <item name="android:textSize">14sp</item>
+        <item name="android:textColor">@color/content_soft</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:letterSpacing">0.02</item>
+    </style>
+
+    <style name="Text.SevenX.Label" parent="@android:style/TextAppearance.Material.Body1">
+        <item name="android:textSize">16sp</item>
+        <item name="android:textColor">@color/content</item>
+    </style>
+
+    <!-- Explanations. 14sp in a colour that keeps 7:1, instead of small faded text. -->
+    <style name="Text.SevenX.Helper" parent="@android:style/TextAppearance.Material.Body1">
+        <item name="android:textSize">14sp</item>
+        <item name="android:textColor">@color/content_soft</item>
+        <item name="android:lineSpacingExtra">2sp</item>
+    </style>
+
+    <!-- One choice in a segmented control (a RadioButton without its circle). -->
+    <style name="Widget.SevenX.Segment">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:button">@null</item>
+        <item name="android:background">@drawable/bg_segment</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textColor">@color/segment_text</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+    </style>
+
+    <style name="Widget.SevenX.Segments">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="android:layout_marginTop">8dp</item>
+        <item name="android:background">@drawable/bg_segments</item>
+        <item name="android:orientation">horizontal</item>
+    </style>
+
+    <style name="Widget.SevenX.Switch">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:textColor">@color/content</item>
+        <item name="android:thumbTint">@color/switch_thumb</item>
+        <item name="android:trackTint">@color/switch_track</item>
     </style>
 </resources>

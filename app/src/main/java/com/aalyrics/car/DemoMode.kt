@@ -29,7 +29,7 @@ import java.io.File
 /**
  * Made-up songs (original lyrics, generated covers) for README screenshots, so no real lyrics
  * or artwork end up in the repository. Debug builds only, switched on by a file:
- *   adb shell run-as com.aalyrics.view sh -c 'echo en > files/demo'   (en | ar | sync | plain)
+ *   adb shell run-as com.aalyrics.view sh -c 'echo en > files/demo'   (en | ar | sync | plain | bw)
  *   adb shell run-as com.aalyrics.view rm files/demo
  */
 object DemoMode {
@@ -42,7 +42,10 @@ object DemoMode {
         val lyrics: String,
     )
 
-    private val songs = mapOf(
+    /** Hue for a black-and-white cover. */
+    private const val GREY = -1f
+
+    private val colourSongs = mapOf(
         "en" to Song(
             "Paper Boats", "The Examples", 214_000, 71_000, 212f, """
             [00:58.00]We folded every letter into paper boats
@@ -88,6 +91,9 @@ object DemoMode {
             """.trimIndent()
         ),
     )
+
+    /** "bw": the English song with a black-and-white cover, to check how grey art looks. */
+    private val songs = colourSongs + ("bw" to colourSongs.getValue("en").copy(hue = GREY))
 
     private const val LOOP_MS = 12_000L
     private val covers = HashMap<String, Bitmap>()
@@ -159,7 +165,8 @@ object DemoMode {
         val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
-        fun hsv(h: Float, s: Float, v: Float) = Color.HSVToColor(floatArrayOf((h + 360f) % 360f, s, v))
+        val grey = hue == GREY
+        fun hsv(h: Float, s: Float, v: Float) = Color.HSVToColor(floatArrayOf((h + 360f) % 360f, if (grey) 0f else s, v))
         p.shader = LinearGradient(0f, 0f, size.toFloat(), size.toFloat(), hsv(hue - 20, 0.75f, 0.25f), hsv(hue + 25, 0.65f, 0.85f), Shader.TileMode.CLAMP)
         c.drawRect(0f, 0f, size.toFloat(), size.toFloat(), p)
         p.shader = RadialGradient(size * 0.62f, size * 0.38f, size * 0.42f, hsv(hue + 40, 0.35f, 1f), Color.TRANSPARENT, Shader.TileMode.CLAMP)
