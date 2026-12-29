@@ -1,327 +1,227 @@
-<p align="center"><img src="docs/brand/7x-lyrics-icon.svg" width="96" alt="7x Lyrics icon"></p>
+<p align="center">
+  <img src="docs/brand/7x-lyrics-icon.svg" width="140" height="140" alt="7x Lyrics icon">
+</p>
 
 <h1 align="center">7x Lyrics</h1>
-<p align="center"><b>by <a href="https://7xdevs.com">7X Devs</a></b></p>
 
 <p align="center">
-  <a href="../../releases/latest"><img src="https://img.shields.io/github/v/release/c9hama/7x-Lyrics?label=version&color=F5A524" alt="Latest version"></a>
-  <a href="../../releases"><img src="https://img.shields.io/github/downloads/c9hama/7x-Lyrics/total?color=14213D" alt="Downloads"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/c9hama/7x-Lyrics?color=14213D" alt="License: GPL-3.0"></a>
-  <img src="https://img.shields.io/badge/Android%20Auto-ready-F5A524" alt="Android Auto">
+  <b>Synced lyrics on your Android Auto car screen.</b><br>
+  7x Lyrics follows YouTube Music or Spotify on your phone and shows the words in your car, in time with the song.<br>
+  Light by day, dark at night, and right to left for Arabic and Kurdish.
 </p>
 
 <p align="center">
-  <a href="../../releases/latest"><b>⬇ Download the APK</b></a> &nbsp;·&nbsp;
-  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/c9hama/7x-Lyrics"><b>Get updates with Obtainium</b></a>
+  <a href="https://github.com/c9hama/7x-Lyrics/releases/latest"><img src="https://img.shields.io/github/v/release/c9hama/7x-Lyrics?style=flat&color=F5A524&label=release" alt="Latest release"></a>
+  <a href="https://github.com/c9hama/7x-Lyrics/releases"><img src="https://img.shields.io/github/downloads/c9hama/7x-Lyrics/total?style=flat&color=F5A524&label=downloads" alt="Downloads"></a>
+  <img src="https://img.shields.io/badge/Android-8.0%2B-3ddc84?style=flat&logo=android&logoColor=white" alt="Android 8.0 or later">
+  <img src="https://img.shields.io/badge/Android%20Auto-car%20screen-14213D?style=flat" alt="For the Android Auto car screen">
+  <img src="https://img.shields.io/badge/YouTube%20Music-follows-ff0000?style=flat&logo=youtubemusic&logoColor=white" alt="Follows YouTube Music">
+  <img src="https://img.shields.io/badge/Spotify-follows-1db954?style=flat&logo=spotify&logoColor=white" alt="Follows Spotify">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue?style=flat" alt="GPL-3.0 license"></a>
 </p>
 
-**Full-screen, time-synced lyrics for YouTube Music and Spotify on your Android Auto car screen.**
-See lyrics in your car while you drive: an Android Auto lyrics app that follows YouTube Music or Spotify,
-with karaoke-style highlighting and Arabic and Kurdish (right-to-left) support.
+<p align="center">
+  <a href="https://github.com/c9hama/7x-Lyrics/releases/latest"><b>Download 7x Lyrics</b></a>
+  &nbsp;·&nbsp;
+  <a href="#features">Features</a>
+  &nbsp;·&nbsp;
+  <a href="#screenshots">Screenshots</a>
+  &nbsp;·&nbsp;
+  <a href="#install">Install</a>
+  &nbsp;·&nbsp;
+  <a href="#where-the-lyrics-come-from">Lyrics</a>
+  &nbsp;·&nbsp;
+  <a href="#car-screens">Car screens</a>
+  &nbsp;·&nbsp;
+  <a href="#build-from-source">Build</a>
+  &nbsp;·&nbsp;
+  <a href="docs/troubleshooting.md">Troubleshooting</a>
+</p>
 
-The line being sung is big and bright, the lines around it fade into the colours of the album
-cover, and the whole thing scrolls in time with the song. Touch a line to jump there.
+<p align="center">
+  <img src="docs/screenshots/day-night.gif" width="800" alt="The car screen changing between its dark and light looks: the line being sung is large, the album cover fills the right side, and the player's buttons sit underneath">
+</p>
 
-![7x Lyrics on an 800×480 head unit](docs/screenshots/demo.gif)
+<p align="center"><sub>The pictures on this page use made-up demo songs and generated covers, so no real lyrics or artwork live in this repository.</sub></p>
 
-> Screenshots and the animation use made-up demo songs and generated cover art (the app's debug-only demo mode),
-> so no real lyrics or artwork live in this repository.
+## Why 7x Lyrics
 
----
+Android Auto shows a song's title and cover, but never its words. 7x Lyrics adds them: it reads what YouTube Music or Spotify is playing, finds lyrics timed to that recording, and draws them on the car screen with the line being sung large enough to read at a glance. The player's own buttons sit underneath, and on wide screens Android Auto places the lyrics beside your map. It's free and open source, with no account, no ads and no tracking.
 
 ## Features
 
-### Made for the car screen
-- **Lyrics first.** The lyrics take the left 70% at full height; the album art, title and artist
-  sit in the right 30%. On wide screens Android Auto puts 7x Lyrics next to your map
-  ([why](#wide-screens-lyrics-next-to-your-map)), and the layout adapts to the panel it gets.
-- **Smooth, readable scrolling.** The current line is large and bright, neighbours shrink and
-  fade, and lines ease into place instead of jumping.
-- **Colours from every cover.** The play button, progress wave and lyric tint pick up the album's
-  main colour, behind a soft blurred (optionally slowly drifting) copy of the cover, drawn in
-  full 32-bit colour so the dark background stays smooth instead of breaking into tinted patches.
-- **Day and night (new).** A light look for daytime: a bright wash of the cover with dark lyrics.
-  **Auto** follows Android Auto's own day and night, the same signal the map uses, so the lyrics
-  and the map switch together, with a half-second fade; or keep it always **Light** or **Dark**.
-  Change it in the phone app (Car screen → Look) or on the car screen (Lyrics → Look). 7x Browser
-  and the video bar follow the same choice. If Android Auto's *Day/Night mode for maps* is fixed
-  to Day or Night, Auto stays with it.
-- **The cover as the side (new).** On wide screens the cover fills the right side from top to
-  bottom and fades into the cover-coloured background of the lyrics; the song's name and buttons
-  sit on it. How much it takes follows the screen's shape: a third on taller screens, less on
-  short, wide ones. Between songs the old cover stays until the new one arrives, then they mix.
-  Turn off **Cover as the side** in the phone app for the small square cover instead.
-- **Floats over the map (new, Android Auto's newer look).** Where Android Auto draws the map
-  across the whole screen and floats apps over it, 7x Lyrics becomes a floating card too: a margin,
-  pill-like corners like the rail's, a soft shadow, the map visible around it. Elsewhere nothing
-  changes. If a car shows black edges instead, turn off **Floating card** in the phone app.
-- **The player's own controls.** Dislike, shuffle, previous, play/pause, next, repeat
-  (off / all / one) and like. They press the player's own buttons, so likes and modes are
-  saved there.
-- **Spotify too (new).** 7x Lyrics follows whichever of the two is playing and adapts: Spotify
-  gets a heart for like and no dislike, and a small label shows which app is being followed.
-  Lyrics come from the same sources as below, looked up by title, artist and length, not from
-  Spotify itself. Adverts and podcast episodes are skipped. Tested with Spotify Premium on the
-  head unit emulator; Spotify Free and podcasts are untested.
-- **Wavy progress bar** like YouTube Music's; tap anywhere on it to seek.
+### On the car screen
 
-![The light look by day, with the cover as the side](docs/screenshots/day-look.png)
+- **The sung line, big and bright.** The lines around it shrink and fade into the album cover's colours, and everything glides in time with the song.
+- **Light by day, dark at night.** **Auto** follows Android Auto's own day and night, the signal your map uses, so the two switch together. Or keep it **Light** or **Dark**.
+- **The cover as the side.** On wide screens the album cover fills the right side and fades into the lyrics. Switch it off for a small square cover.
+- **Beside your map.** Wide screens show 7x Lyrics next to your navigation app, and on Android Auto's newer look it floats over the map as a rounded card. See [Car screens](#car-screens).
+- **Right to left.** Arabic, Kurdish and other right-to-left lyrics align to the right, and the highlight fills from the right.
+- **Karaoke highlight** that sweeps across the line being sung, if you want it.
 
-### Touch the lyrics
-- **Drag** to read ahead or back (flick to glide); the view returns to the sung line after a few seconds.
-- **Tap any line** to jump the song to it.
+### Made for driving
 
-### Right-to-left songs
-Arabic, Kurdish and other right-to-left lyrics align to the right and the optional karaoke
-highlight fills from the right.
+- **Touch a line to jump to it.** Drag to read ahead or back; the view returns to the sung line after a few seconds.
+- **The player's own buttons.** Like, dislike, shuffle, previous, play or pause, next and repeat press YouTube Music's or Spotify's own controls, so likes and modes are saved there. Tap the wavy progress bar to seek.
+- **Ready before the tunnel.** Lyrics for the next 5 songs in your queue are fetched ahead, so they keep working where there's no signal.
+- **Loading, not paused.** While a song loads or the internet drops, the play button spins and says *Loading…* or *Waiting for internet…*, where the player itself only reports "paused".
+- **♪ in the breaks.** Intros and instrumental parts show a note, found automatically when the lyrics don't mark them.
+- **Works with the phone locked**, and respects Android's "Remove animations".
 
-![Right-to-left lyrics](docs/screenshots/rtl-arabic.png)
+### Lyrics you can fix
 
-### Lyrics, best match first
-1. **Your own synced lyrics** (see tap-to-sync below), or the version you picked with **Other lyrics**.
-2. **YouTube Music's own synced lyrics** for the recording you're playing. YouTube Music often lists
-   the same song several times (other spellings, scripts or albums, such as "Qeder" and
-   "Qadar - قەدەر") and only some entries carry lyrics, so 7x Lyrics checks the song's other entries too.
-3. **[LRCLIB](https://lrclib.net)**, the open lyrics database.
-4. **Text without timing**, when nobody has synced the song: from YouTube Music, LRCLIB or
-   [Genius](https://genius.com). The car scrolls it along with the song, marked "Unsynced lyrics".
+- **Timing.** A beat early or late? Shift a song in quarter-second steps from the car, or every song at once from the phone, for a car whose sound is delayed.
+- **Other lyrics.** Wrong words or the wrong version? Step through every version found, or show none. Your choice is remembered for that song.
+- **Sync it yourself.** For songs nobody has synced: press Start and tap once as each line begins. Pasted `.lrc` lyrics keep their timestamps, and single lines can be fixed later.
+- **Share to LRCLIB.** Publish what you synced to the open lyrics database, so other people and other apps get it too. Nothing is sent unless you tap **Publish**.
+- **Missing lyrics.** The songs you played that had no synced lyrics, most played first.
 
-The version is chosen by the song's length when it actually plays, so a live cut or a longer album
-version doesn't get another recording's timing. When only another version is synced, its lyrics
-are still used (synced always wins over plain text) and the timing warning offers a nudge.
+### On the phone
 
-The next 5 songs in your queue are fetched ahead, so lyrics keep working in tunnels and dead zones.
+- **Home** says in one line whether your car is ready, and shows a live miniature of the car screen, drawn by the same code as in the car. Its buttons control the music, and the lyric tools for the song sit under it.
+- **Settings** holds the look, lyrics size, karaoke highlight, moving background, cover as the side and floating card, with a small live preview that changes as you tap.
+- **Updates inside the app.** A daily check, a notification and a one-tap update that keeps the app visible in your car.
+- **Light or dark** with your phone.
 
-### Fix timing and wrong lyrics
-On the car screen, the **Lyrics** button (next to **Video**) opens these controls (and **Look**, for day and night):
+### Experimental
 
-- **Timing**: lyrics a beat early or late? Shift them in quarter-second steps; remembered for that
-  song. A warning also offers this when the playing version's length doesn't match the lyrics.
-- **Other lyrics**: wrong words or wrong version? Step through every version found (other
-  recordings on YouTube Music and LRCLIB), or show none. Remembered for that song.
+- **Video.** A button beside the song opens a YouTube search for it on the car screen: an ad-free [Invidious](https://invidious.io) server first, and YouTube with ads muted and skipped as the fallback. The music pauses while you watch and resumes when you go back to the lyrics.
+- **7x Browser.** The same install adds a second app to the car: a web browser that blocks ad and tracker domains, with a car keyboard in English, Arabic and Kurdish, voice search, and typing from your phone.
 
-The phone app has two tabs. **Home** says in one line whether the car is ready, over a wash of
-the playing cover's colour, and shows a **live miniature of the car screen**, drawn by the same code
-as in the car: its buttons control the music, and the lyrics tools for the song sit right under it.
-**Settings** has a small live preview of the car screen, so a change of look or lyrics size shows
-at once, then the Android Auto install and updates. The app is light or dark with the phone.
+## Screenshots
 
-In the phone app:
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/lyrics-view.png" alt="The dark look: lyrics on the left, the album cover filling the right side"><br><sub>The dark look, with the cover as the side</sub></td>
+    <td width="50%"><img src="docs/screenshots/day-look.png" alt="The light look for daytime: dark lyrics on a bright wash of the cover's colour"><br><sub>The light look, by day</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/rtl-arabic.png" alt="Arabic lyrics aligned to the right, with the song's name in Arabic"><br><sub>Right-to-left lyrics</sub></td>
+    <td width="50%"><img src="docs/screenshots/timing-adjust.png" alt="The karaoke highlight partway through a line, a small square cover, and a notice offering to adjust the timing"><br><sub>Karaoke highlight, the small square cover and the timing notice</sub></td>
+  </tr>
+</table>
 
-- **Timing for all songs**: if every song runs early or late (for example when the car's sound is
-  delayed), shift them all once, in tenths of a second.
-- **Tap-to-sync**: for songs nobody has synced. The text is pre-filled when any source has it (or
-  paste a LyricsTranslate link); press Start and tap once as each line begins. A **Music break**
-  button marks instrumental parts. Pasted `.lrc` lyrics keep their timestamps, and single lines can
-  be fixed later without redoing the song.
-- **Share to LRCLIB** (optional): upload lyrics you synced to LRCLIB's public database, so other
-  people get them too, in 7x Lyrics and other apps. Nothing is sent unless you tap Publish.
-- **Songs without lyrics**: the songs you played that had no synced lyrics, most played first.
-
-![Timing warning](docs/screenshots/timing-adjust.png)
-
-### Watch the video (experimental)
-A **Watch video** button next to the song opens a YouTube search for it on the car screen.
-It tries an ad-free [Invidious](https://invidious.io) server first and falls back to YouTube, where
-ads are muted and skipped automatically. The music pauses while you watch and resumes when you tap
-**Back to lyrics**.
-
-### 7x Browser (experimental)
-The same install adds a second app to your Android Auto screen: **7x Browser**, a full web browser
-for the car.
-- Home page with shortcuts (YouTube ad-free when possible, Google, Wikipedia) and your recent sites.
-- Ad and tracker domains blocked on every site.
-- Three ways to type, since the phone's keyboard can't appear on the car screen:
-  - **Car keyboard** with English, Arabic and Kurdish layouts. It also types into text boxes on
-    web pages, such as YouTube's search box.
-  - **Voice search** through the car's microphone (allow the microphone on the phone the first time).
-  - **Type on your phone**: a notification with a reply box; what you send opens on the car.
-
-### Little things
-- **Loading, not paused.** While a song loads, or the internet drops, the play button spins and shows
-  *Loading…* or *Waiting for internet…* (YouTube Music itself only reports "paused").
-- **Updates inside the app.** A daily check for new releases, a phone notification, and one-tap
-  update (see [Install](#install)). The check is set up again after a phone restart and whenever
-  a car connects, so it also works if you never open the phone app.
-- **Light on the phone.** About a third less CPU than 0.0.9 while a song plays, with the slowest
-  frames about six times faster ([measurements](docs/performance.md)).
-- ♪ during intros and instrumental breaks, detected automatically when the lyrics don't mark them.
-- Optional **karaoke highlight** that sweeps across the current line.
-- Lyrics size and moving/still background, set from the phone app.
-- Keeps working with the phone locked; respects Android's "Remove animations".
-
----
+<p align="center">
+  <img src="docs/screenshots/demo.gif" width="640" alt="Lyrics scrolling in time with a song on an 800×480 car screen"><br>
+  <sub>The lyrics in motion on an 800×480 screen, recorded on an earlier version with the small square cover</sub>
+</p>
 
 ## Install
 
-1. **Download** the latest APK from [Releases](../../releases) and install it on your phone
-   (or add the repo to [Obtainium](https://github.com/ImranR98/Obtainium) for automatic updates).
-2. Open **7x Lyrics** and tap **Grant notification access** (used only to see what YouTube Music or Spotify is playing).
-3. **Important:** scroll down and tap **Install for Android Auto**, then **Update**.
-   Do this after every manual install, otherwise your car hides the app. (Updates from inside the
-   app do it for you.)
-4. Android Auto settings → tap **Version** about 10 times → ⋮ → **Developer settings** → turn on **Unknown sources**.
-5. Reconnect to the car and open **7x Lyrics** (or **7x Browser**) from the app grid.
+1. Download the **7x Lyrics** `.apk` from the [latest release](https://github.com/c9hama/7x-Lyrics/releases/latest) and install it on your phone (Android 8.0 or newer).
+2. Open 7x Lyrics and tap **Allow notification access**. It's used only to see what YouTube Music or Spotify is playing.
+3. Tap **Install for Android Auto**, then **Update** on Android's screen. Without this step your car hides the app.
+4. In Android Auto's settings, tap **Version** about 10 times, then **⋮ → Developer settings**, and turn on **Unknown sources**.
+5. Connect to the car and open **7x Lyrics** or **7x Browser** from the app grid.
 
-From version 0.0.7 on, the app checks GitHub for new releases (once a day, and from **Check now**
-in the phone app) and notifies you. **Update** downloads the new version and installs it the same
-way as "Install for Android Auto", so the car keeps showing the app; tap **Update** on Android's
-screen to finish.
+After that 7x Lyrics keeps itself up to date: it checks GitHub once a day, notifies you, and **Update** installs the new version the same way as step 3, so the car keeps showing the app. You can also follow releases with [Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/c9hama/7x-Lyrics); if you install a version by hand, repeat step 3.
 
 ### Car doesn't show 7x Lyrics
 
-Real cars only show sideloaded car apps when Android records the **Play Store** as the app's
-installer. **Install for Android Auto** asks Android for exactly that, but some phones ignore the
-request: reported so far on **Samsung** (Galaxy S24), **Xiaomi / HyperOS** (Poco F6, Android 16)
-and **Pixel on Android 17**. The phone app tells you which installer Android recorded, under the
-**Install for Android Auto** button.
+Real cars only show a sideloaded car app when Android recorded the **Play Store** as its installer. Step 3 asks Android for exactly that, but some phones ignore the request: reported so far on Samsung (Galaxy S24), Xiaomi HyperOS (Poco F6) and Pixel on Android 17. **Settings → Android Auto** in the phone app tells you which installer was recorded. If it isn't the Play Store, use one of these:
 
-**Check it yourself** (with a computer and `adb`):
+| Fix | What to do |
+| --- | --- |
+| Shizuku, no computer | Install [Shizuku](https://shizuku.rikka.app/) and start it with wireless debugging, then tap **Install for Android Auto** again and allow 7x Lyrics in Shizuku's prompt |
+| adb, with a computer | `adb install -i com.android.vending -r 7x-Lyrics-0.0.11.apk` |
 
-```sh
-adb shell dumpsys package com.aalyrics.view | grep installerPackageName
-```
+Then reconnect to the car. The full guide, with a third route and the other things to check, is in [Troubleshooting](docs/troubleshooting.md#car-doesnt-show-7x-lyrics).
 
-`installerPackageName=com.android.vending` is what the car needs. Anything else (usually
-`com.google.android.packageinstaller`) means the car will hide the app. Fix it with one of these:
+## Where the lyrics come from
 
-1. **Built in, with Shizuku (no computer, from 0.0.8).** Install [Shizuku](https://shizuku.rikka.app/),
-   start it with wireless debugging, then tap **Install for Android Auto** in 7x Lyrics and allow
-   7x Lyrics in Shizuku's prompt. The app reinstalls itself as the shell would (like
-   `adb install -i com.android.vending`), and its in-app updates do the same while Shizuku runs.
-2. **Shizuku + KingInstaller.** Install [Shizuku](https://shizuku.rikka.app/)
-   and start it with wireless debugging, then install the 7x Lyrics APK with KingInstaller's
-   **Shizuku** method and the Play Store as installer. On a Galaxy S24 this worked where the
-   classic method didn't (thanks to [@4jchen](https://github.com/c9hama/7x-Lyrics/issues/4)).
-3. **adb (with a computer).** Download the APK from [Releases](../../releases), then:
+7x Lyrics tries these in order and takes the first that has the song:
 
-   ```sh
-   adb install -i com.android.vending -r 7x-Lyrics-0.0.8.apk
-   ```
+| Order | Source | What it gives |
+| --- | --- | --- |
+| 1 | You | The lyrics you synced yourself, or the version you picked with **Other lyrics** |
+| 2 | YouTube Music | Synced lyrics for the recording that's playing. The same song is often listed several times there, under other spellings, scripts or albums, and only some entries carry lyrics, so the others are checked too |
+| 3 | [LRCLIB](https://lrclib.net) | Synced lyrics from the open lyrics database |
+| 4 | Text without timing | From YouTube Music, LRCLIB or [Genius](https://genius.com), when nobody has synced the song. The car scrolls it along with the song, marked "Unsynced lyrics" |
 
-   (Thanks to [@deffan10](https://github.com/c9hama/7x-Lyrics/discussions/3).)
+- **The version follows the song's length** as it actually plays, so a live cut or a longer album version doesn't get another recording's timing.
+- **Synced always wins over plain text.** When only another version is synced, its lyrics are used and a notice offers to adjust the timing.
+- **Spotify gets the same sources.** Lyrics are looked up by title, artist and length, not taken from Spotify. Adverts and podcast episodes are skipped.
 
-Reconnect to the car afterwards. Without Shizuku running, an update installed from inside the app
-goes through Android's installer again, so repeat the fix after updating (or keep Shizuku running
-and let the built-in install handle it).
+<a name="wide-screens-lyrics-next-to-your-map"></a>
 
-Also check that Android Auto's **Unknown sources** developer setting is on (step 4 above), and on
-Samsung that **Auto Blocker** is off.
+## Car screens
+
+Android Auto decides how much of the screen an app gets, and 7x Lyrics lays itself out to fit. A panel clearly wider than tall gets the lyrics on the left and the cover on the right; a panel close to square gets a stacked layout, with the song on top, the lyrics in the middle and the controls underneath.
+
+| Screen | Typical cars | 7x Lyrics opens | Layout |
+| --- | --- | --- | --- |
+| 800×480 | Older 6 to 7 inch units | Full screen | Lyrics and cover |
+| 1024×600 | 7 inch aftermarket | Full screen | Lyrics and cover |
+| 1280×480 | Wide budget units | Beside the map | Lyrics and cover |
+| 1280×720 | 7 to 9 inch factory screens | Beside the map | Stacked |
+| 1920×720 | 10 to 12 inch wide screens, such as the 2024–25 Toyota Corolla | Beside the map | Lyrics and cover |
+| 1920×1080 | 10 inch and larger, full HD | Beside the map | Stacked |
+
+Measured with Google's Desktop Head Unit. Portrait screens and 2560×1080 couldn't be tested. Why a navigation app such as Waze can go full screen and 7x Lyrics can't, how the floating card works on Android Auto's newer look, and how much room the cover takes are in [Car screens](docs/car-screens.md).
+
+## Permissions
+
+| Permission | What it's for |
+| --- | --- |
+| Notification access | Seeing what YouTube Music or Spotify is playing: the song, its position and the player's buttons. 7x Lyrics doesn't read your notifications |
+| Notifications | Telling you a new version is out, and the reply box for typing into 7x Browser from your phone |
+| Install apps | **Install for Android Auto** and the one-tap update |
+| Microphone | Voice search in 7x Browser. Asked the first time you use it |
+| Internet | Looking up lyrics, checking for updates, Video and 7x Browser |
+| Running while on the car screen | Keeping the lyrics responsive while they're shown in the car |
+| Shizuku (optional) | Installing with the Play Store recorded as installer, on phones that ignore the normal request |
+
+## Privacy
+
+7x Lyrics has no account, no ads, no analytics and no crash reporting. Your settings, the lyrics you synced, the lyrics cache and the last error log stay on your phone. Only these leave it over the internet:
+
+- **Lyric lookups.** The title, artist and length of the song that's playing and the next few in your queue go to YouTube Music's lyrics service, LRCLIB and, for plain text, Genius. No sign-in is involved. A LyricsTranslate page is fetched only when you paste its link.
+- **Update checks** to GitHub, once a day. Switch them off in **Settings → Updates**.
+- **Share to LRCLIB**, only for the lyrics you choose to publish.
+- **Video and 7x Browser** load the pages you open, like any browser, and the video search goes to an Invidious server or YouTube.
+
+## Good to know
+
+- **Lyrics early or late?** On the car screen tap **Lyrics → Timing**. If every song is off by the same amount, set **Timing for all songs** on the phone instead.
+- **Wrong lyrics?** On the car screen, **Lyrics → Other lyrics** steps through the other versions found.
+- **Lyrics stay dark by day?** The **Auto** look follows Android Auto's own Day/Night setting. If that is fixed to Night, set it to Automatic, or choose **Light** in 7x Lyrics.
+- **Black edges around the lyrics?** Turn off **Floating card** in the phone app's Settings.
+- **Your car screen changed after an update?** From 0.0.11 the light look by day and the cover as the side are on by default. Both have a switch in Settings.
+- **Spotify** was tested with Premium. Spotify Free and podcasts are untested.
+- **Most testing happens on Google's Desktop Head Unit**, an emulator, so reports from real cars are very welcome in [Discussions](https://github.com/c9hama/7x-Lyrics/discussions).
+- **7x Lyrics is independent.** It isn't affiliated with or endorsed by Google, YouTube, Spotify or any lyrics provider. YouTube Music's lyrics come from an unofficial API and the Android Auto SDK is unreleased, so a change on their side can break either. Android Auto and YouTube Music are trademarks of Google LLC, and Spotify is a trademark of Spotify AB.
 
 ## How it works
 
-- **Now playing:** reads the playing app's media session (YouTube Music or Spotify: title, artist, position, controls)
-  through notification access.
-- **Car screen:** real cars hide sideloaded Car App Library apps, so the car screen runs as a legacy
-  Android Auto projection app using the unreleased Android Auto SDK (the same approach as
-  [Fermata Auto](https://github.com/AndreyPavlenko/Fermata)), drawing every frame itself on a surface.
-- **"Install for Android Auto"** reinstalls the app's own APK through Android's package installer
-  with the Play Store recorded as installer, the method AAAD uses, which is what real cars check.
+- **Now playing.** 7x Lyrics reads the playing app's media session through notification access: title, artist, position and controls.
+- **Car screen.** Real cars hide sideloaded Car App Library apps, so the car screen runs as a legacy Android Auto projection app on the unreleased Android Auto SDK, the approach [Fermata Auto](https://github.com/AndreyPavlenko/Fermata) uses, and draws every frame itself.
+- **Install for Android Auto** reinstalls the app's own APK with the Play Store recorded as installer, the method AAAD uses, which is what real cars check.
 
-## Wide screens: lyrics next to your map
+More detail, the code map and the measurements are in [Development](docs/development.md) and [Performance](docs/performance.md).
 
-On a wide car screen, 7x Lyrics opens in a large panel with your navigation app (Waze, Google
-Maps) in a smaller panel beside it, so you can follow the road and the song at the same time.
+## Build from source
 
-### How it works
+You need JDK 17 or newer and the Android SDK.
 
-This is Android Auto's own wide-screen layout, not something 7x Lyrics draws. When the screen
-is wide enough, Android Auto splits it: the app you open gets the main panel, and a column beside
-it keeps a card from your **navigation app** (and sometimes the media player). 7x Lyrics only
-receives the main panel's size and lays itself out to fit:
-
-- a panel clearly wider than tall gets **lyrics on the left, cover and song details on the right**;
-- a panel close to square gets the **stacked layout**: song details on top, lyrics in the middle,
-  controls underneath. The controls shrink a little rather than drop buttons, so like, dislike,
-  shuffle and repeat stay available.
-
-Measured with Google's Desktop Head Unit:
-
-| Screen | Typical cars | 7x Lyrics opens | Its area | Layout |
-| --- | --- | --- | --- | --- |
-| 800×480 | older 6–7" units | full screen | 800×400 | lyrics + cover |
-| 1024×600 | 7" aftermarket | full screen | 1024×520 | lyrics + cover |
-| 1280×480 | wide budget units | split, next to the map | 770×460 | lyrics + cover |
-| 1280×720 | 7–9" factory screens | split | 770×700 | stacked |
-| 1920×720 | 10–12" wide (e.g. 2024–25 Toyota Corolla) | split | wide panel | lyrics + cover |
-| 1920×1080 | 10"+ full HD | split | 1155×1050 | stacked |
-
-Portrait screens and 2560×1080 couldn't be tested: the Desktop Head Unit either doesn't offer
-them or doesn't accept touches in portrait.
-
-### Why Waze can be full screen and 7x Lyrics can't
-
-Android Auto treats **navigation apps** specially. A navigation app such as Waze or Google Maps
-owns the map: Android Auto can show it full screen, or shrink it into the side card while you use
-another app. Every other kind of app (music, messaging, and 7x Lyrics) gets the main panel, with
-the navigation card beside it on wide screens. Android Auto decides this from the app's category,
-and apps can't ask for more space.
-
-7x Lyrics could only get the navigation treatment by declaring itself a navigation app, which it
-doesn't do on purpose:
-
-- The legacy projection app type that real cars allow for sideloaded apps (see above) has no
-  navigation category. The Car App Library's navigation category exists, but real cars hide
-  sideloaded Car App Library apps.
-- Android Auto keeps one active navigation app. As a navigation app, 7x Lyrics would compete with
-  Waze or Google Maps instead of sitting next to them.
-
-So on wide screens you get both at once: lyrics in the big panel, your map beside it. On narrower
-screens (about 1024 pixels wide or less) Android Auto shows one app at a time, so 7x Lyrics fills
-the screen.
-
-## Build
-
-```sh
-tools/fetch-aauto.sh        # downloads the Android Auto SDK (aauto.aar), not stored in git
+```bash
+git clone https://github.com/c9hama/7x-Lyrics.git
+cd 7x-Lyrics
+tools/fetch-aauto.sh        # downloads the Android Auto SDK (aauto.aar), which isn't stored in git
 ./gradlew assembleRelease   # app/build/outputs/apk/release/app-release.apk
 ```
 
-Test without a car using Google's Desktop Head Unit at the car's resolution:
-
-```sh
-adb forward tcp:5277 tcp:5277
-~/Library/Android/sdk/extras/google/auto/desktop-head-unit -c tools/dhu/car_800x480.ini
-```
-
-Other screen shapes are in `tools/dhu/`: `car_1280x720.ini`, `car_1280x500.ini`,
-`car_1920x720.ini` (wide, like the Corolla) and `car_1920x1080.ini`.
-
-The DHU allows sideloaded apps that real cars hide, so always confirm in the car.
-
-Measure drawing and lookup speed with `tools/bench.sh` (debug build, head unit closed); the method
-and current numbers are in [docs/performance.md](docs/performance.md).
-
-### Code map
-
-| Path | What |
-| --- | --- |
-| `source/` | Follows the player's media session, queue and custom actions |
-| `lyrics/` | Sources (YouTube Music, LRCLIB, Genius, LyricsTranslate links), title matching, version choice, LRC parsing, caching, break detection |
-| `LyricsEngine.kt` | Picks the current line, per-song timing, download-ahead |
-| `car/LyricsRenderer.kt` | Draws the whole car screen |
-| `car/legacy/` | Legacy Android Auto entry point used in real cars; Watch video (`AdFreeVideo.kt`: Invidious, ad skipper) |
-| `car/browser/` | 7x Browser: car screen, keyboard, phone typing |
-| `update/` | Release check, notification and one-tap update |
-| `SyncEditorActivity.kt` | Tap-to-sync editor |
-| `car/DemoMode.kt` | Debug-only demo songs for screenshots |
-| `src/debug/…/RendererPreviewActivity.kt` | Debug-only: draws the car screen at any size on a phone, without a car |
-
----
+To test without a car, run Google's Desktop Head Unit at your car's resolution; the profiles are in `tools/dhu/`. It shows sideloaded apps that real cars hide, so always confirm in a car. See [Development](docs/development.md).
 
 ## Contributing
 
-Bug reports, missing-lyrics reports and ideas are welcome in [Issues](../../issues) and
-[Discussions](../../discussions). Pull requests too; please open an issue first for bigger changes.
+Bug reports, missing-lyrics reports and ideas are welcome in [Issues](https://github.com/c9hama/7x-Lyrics/issues) and [Discussions](https://github.com/c9hama/7x-Lyrics/discussions). Pull requests too; please open an issue first for bigger changes.
+
+## Author
+
+7x Lyrics is made by **[7X Devs](https://7xdevs.com)** ([@c9hama](https://github.com/c9hama)) · support@7xdevs.com
+
+Thanks to [@deffan10](https://github.com/c9hama/7x-Lyrics/discussions/3) and [@4jchen](https://github.com/c9hama/7x-Lyrics/issues/4), who found the install routes that make the app appear on phones that ignore the normal request.
 
 ## License
 
-[GPL-3.0](LICENSE). The Android Auto SDK (`aauto.aar`) is not part of this repository and keeps its own terms.
-
----
-
-Made by **[7X Devs](https://7xdevs.com)** · support@7xdevs.com
-
-Not affiliated with Google, YouTube, Spotify or any lyrics provider. YouTube Music
-lyrics come from an unofficial API and the Android Auto SDK is unreleased, so updates on their
-side can break either.
+7x Lyrics is released under the [GPL-3.0](LICENSE) license. The Android Auto SDK (`aauto.aar`) isn't part of this repository and keeps its own terms.
