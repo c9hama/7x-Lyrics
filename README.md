@@ -94,12 +94,12 @@ Android Auto shows a song's title and cover, but never its words. 7x Lyrics adds
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/lyrics-view.png" alt="The dark look: lyrics on the left, the album cover filling the right side"><br><sub>The dark look, with the cover as the side</sub></td>
-    <td width="50%"><img src="docs/screenshots/day-look.png" alt="The light look for daytime: dark lyrics on a bright wash of the cover's colour"><br><sub>The light look, by day</sub></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/lyrics-view.png" alt="The dark look: lyrics on the left, the album cover filling the right side"><br><sub>The dark look, with the cover as the side</sub></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/day-look.png" alt="The light look for daytime: dark lyrics on a bright wash of the cover's colour"><br><sub>The light look, by day</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/rtl-arabic.png" alt="Arabic lyrics aligned to the right, with the song's name in Arabic"><br><sub>Right-to-left lyrics</sub></td>
-    <td width="50%"><img src="docs/screenshots/timing-adjust.png" alt="The karaoke highlight partway through a line, a small square cover, and a notice offering to adjust the timing"><br><sub>Karaoke highlight, the small square cover and the timing notice</sub></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/rtl-arabic.png" alt="Arabic lyrics aligned to the right, with the song's name in Arabic"><br><sub>Right-to-left lyrics</sub></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/timing-adjust.png" alt="The karaoke highlight partway through a line, a small square cover, and a notice offering to adjust the timing"><br><sub>Karaoke highlight, the small square cover and the timing notice</sub></td>
   </tr>
 </table>
 
@@ -112,10 +112,10 @@ Android Auto shows a song's title and cover, but never its words. 7x Lyrics adds
 
 <table>
   <tr>
-    <td width="25%"><img src="docs/screenshots/phone-home.png" alt="Home on the phone: Ready for your car, a live miniature of the car screen with a song playing, and tiles for Other version, Sync it yourself and Missing lyrics"><br><sub>Home, with the live miniature of the car screen</sub></td>
-    <td width="25%"><img src="docs/screenshots/phone-settings.png" alt="Settings on the phone: a live preview of the car screen above the Look, Lyrics size and Karaoke highlight settings"><br><sub>Settings, with a live preview</sub></td>
-    <td width="25%"><img src="docs/screenshots/phone-home-light.png" alt="Home in the light appearance, with the car screen's light look in the miniature"><br><sub>Light with your phone, and the light look</sub></td>
-    <td width="25%"><img src="docs/screenshots/phone-home-rtl.png" alt="Home while an Arabic song plays: right-to-left lyrics in the miniature, and the page tinted with the cover's colour"><br><sub>A right-to-left song, tinted by its cover</sub></td>
+    <td width="25%" valign="top"><img src="docs/screenshots/phone-home.png" alt="Home on the phone: Ready for your car, a live miniature of the car screen with a song playing, and tiles for Other version, Sync it yourself and Missing lyrics"><br><sub>Home, with the live miniature of the car screen</sub></td>
+    <td width="25%" valign="top"><img src="docs/screenshots/phone-settings.png" alt="Settings on the phone: a live preview of the car screen above the Look, Lyrics size and Karaoke highlight settings"><br><sub>Settings, with a live preview</sub></td>
+    <td width="25%" valign="top"><img src="docs/screenshots/phone-home-light.png" alt="Home in the light appearance, with the car screen's light look in the miniature"><br><sub>Light with your phone, and the light look</sub></td>
+    <td width="25%" valign="top"><img src="docs/screenshots/phone-home-rtl.png" alt="Home while an Arabic song plays: right-to-left lyrics in the miniature, and the page tinted with the cover's colour"><br><sub>A right-to-left song, tinted by its cover</sub></td>
   </tr>
 </table>
 
