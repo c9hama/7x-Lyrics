@@ -45,7 +45,14 @@ adb forward tcp:5277 tcp:5277
 
 The Desktop Head Unit shows sideloaded apps that real cars hide, so always confirm in a car.
 
-Debug builds also have `RendererPreviewActivity`, which draws the car screen at any size on the phone itself, and demo songs for screenshots, so no real lyrics or artwork end up in the repository.
+Debug builds also have `RendererPreviewActivity`, which draws the car screen at any size on the phone itself, and `MainPreviewActivity`, which shows the phone screens over the lock screen.
+
+For screenshots, debug builds can show made-up demo songs on the car screen and on the phone's Home, so no real lyrics or artwork end up in the repository:
+
+```sh
+adb shell "run-as com.aalyrics.view sh -c 'echo en > files/demo'"   # en, ar and other keys are in car/DemoMode.kt
+adb shell "run-as com.aalyrics.view rm -f files/demo"               # back to the real player
+```
 
 ## Measure performance
 

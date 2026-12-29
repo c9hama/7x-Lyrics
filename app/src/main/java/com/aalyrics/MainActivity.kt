@@ -144,7 +144,9 @@ open class MainActivity : ComponentActivity() {
         LyricsEngine.start(this)
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                combine(NowPlayingTracker.state, LyricsEngine.display, ::Pair).collect { (src, display) ->
+                // Debug builds can show made-up songs instead (README screenshots); see DemoMode.
+                com.aalyrics.car.DemoMode.wrap(this@MainActivity,
+                    combine(NowPlayingTracker.state, LyricsEngine.display, ::Pair)).collect { (src, display) ->
                     render(src, display)
                 }
             }
@@ -439,8 +441,10 @@ open class MainActivity : ComponentActivity() {
                 ?: it.getBitmap(android.media.MediaMetadata.METADATA_KEY_DISPLAY_ICON)
         })
         // Which app is followed, by its name ("YouTube Music"), not its package.
-        source.text = src.controller?.let { getString(R.string.source_format, src.player.label.ifEmpty { it.packageName }) }
-            ?: getString(R.string.waiting_subtitle)
+        // A song without a controller only happens with the debug demo songs.
+        source.text = if (src.controller != null || src.metadata != null) {
+            getString(R.string.source_format, src.player.label.ifEmpty { src.controller?.packageName.orEmpty() })
+        } else getString(R.string.waiting_subtitle)
         status.text = when (val s = display.status) {
             LyricsEngine.Status.Idle -> getString(R.string.waiting_title)
             LyricsEngine.Status.Loading -> getString(R.string.status_loading)

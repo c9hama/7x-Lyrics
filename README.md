@@ -90,6 +90,8 @@ Android Auto shows a song's title and cover, but never its words. 7x Lyrics adds
 
 ## Screenshots
 
+**On the car screen**
+
 <table>
   <tr>
     <td width="50%"><img src="docs/screenshots/lyrics-view.png" alt="The dark look: lyrics on the left, the album cover filling the right side"><br><sub>The dark look, with the cover as the side</sub></td>
@@ -105,6 +107,17 @@ Android Auto shows a song's title and cover, but never its words. 7x Lyrics adds
   <img src="docs/screenshots/demo.gif" width="640" alt="Lyrics scrolling in time with a song on an 800×480 car screen"><br>
   <sub>The lyrics in motion on an 800×480 screen, recorded on an earlier version with the small square cover</sub>
 </p>
+
+**On the phone**
+
+<table>
+  <tr>
+    <td width="25%"><img src="docs/screenshots/phone-home.png" alt="Home on the phone: Ready for your car, a live miniature of the car screen with a song playing, and tiles for Other version, Sync it yourself and Missing lyrics"><br><sub>Home, with the live miniature of the car screen</sub></td>
+    <td width="25%"><img src="docs/screenshots/phone-settings.png" alt="Settings on the phone: a live preview of the car screen above the Look, Lyrics size and Karaoke highlight settings"><br><sub>Settings, with a live preview</sub></td>
+    <td width="25%"><img src="docs/screenshots/phone-home-light.png" alt="Home in the light appearance, with the car screen's light look in the miniature"><br><sub>Light with your phone, and the light look</sub></td>
+    <td width="25%"><img src="docs/screenshots/phone-home-rtl.png" alt="Home while an Arabic song plays: right-to-left lyrics in the miniature, and the page tinted with the cover's colour"><br><sub>A right-to-left song, tinted by its cover</sub></td>
+  </tr>
+</table>
 
 ## Install
 
