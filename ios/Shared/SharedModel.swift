@@ -1,4 +1,6 @@
+#if !LEGACY
 import ActivityKit
+#endif
 import Foundation
 import Security
 
@@ -94,7 +96,14 @@ enum SharedCover {
 
 /// What the lock-screen and dashboard card shows. One card lives across songs, so the song's
 /// name travels with each update.
-struct LyricsAttributes: ActivityAttributes {
+#if LEGACY
+/// Older iOS has no Live Activities; the card's state type is kept so the rest of the app reads the same.
+protocol CardAttributes {}
+#else
+typealias CardAttributes = ActivityAttributes
+#endif
+
+struct LyricsAttributes: CardAttributes {
     struct ContentState: Codable, Hashable {
         var title: String
         var artist: String

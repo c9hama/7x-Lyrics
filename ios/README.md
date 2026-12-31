@@ -51,6 +51,20 @@ Lyrics come from YouTube Music's own synced lyrics for the exact recording first
 - **Tiles and the dashboard card on iOS older than 26.** CarPlay shows widgets and Live Activities
   from iOS 26 on. Now Playing works on older versions.
 
+## The TrollStore build
+
+`./run.sh trollstore` makes `build/trollstore/7x-Lyrics-TrollStore.tipa`: the app for iOS 15 to 17.0
+with the full-screen car view switched on, and without the tiles and the dashboard card (they need
+newer iOS). The file is signed ad hoc with the CarPlay navigation entitlement. TrollStore keeps the
+entitlements an app is signed with; a normal install refuses this one.
+
+To use it: install the file with TrollStore, connect the iPhone to the car, and open 7x Lyrics on
+the car's screen. Play a song in the app's Listen tab.
+
+This build has not run on a real iPhone yet. It compiles for iOS 15, and the same variant runs in
+Xcode's simulator on iOS 18. If you try it in a car, please report what you see in
+[this discussion](https://github.com/c9hama/7x-Lyrics/discussions/5).
+
 ## Build it
 
 You need a Mac with Xcode 16.2 or later and an iPhone on iOS 18 or later.
@@ -85,6 +99,7 @@ of a connected iPhone on the Mac.
 | `App/UI` | The four phone screens. |
 | `Shared` | What the app hands to the tiles, and the tiles' views (used by the app's preview too). |
 | `Widgets` | The widget extension: three tiles and the card. |
+| `tools` | `legacy-project.py` writes a copy of the Xcode project that builds the app without the tiles extension, for the TrollStore build. Code that only newer iOS has is left out there with the `LEGACY` compile flag. |
 
 Two details worth knowing before changing things:
 

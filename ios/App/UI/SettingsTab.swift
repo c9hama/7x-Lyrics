@@ -11,7 +11,7 @@ struct SettingsTab: View {
     }
 
     var body: some View {
-        NavigationStack {
+        Stack {
             Form {
                 Section {
                     Toggle("Keep the screen on in Lyrics", isOn: $keepScreenOn)
@@ -50,7 +50,11 @@ struct SettingsTab: View {
                 }
 
                 Section("About") {
-                    LabeledContent("Version", value: version)
+                    HStack {
+                        Text("Version")
+                        Spacer()
+                        Text(version).foregroundStyle(.secondary)
+                    }
                     Link("7x Lyrics on GitHub", destination: URL(string: "https://github.com/c9hama/7x-Lyrics")!)
                     Link("7X Devs", destination: URL(string: "https://7xdevs.com")!)
                     Text("Free software under the GPL-3.0 licence. Not affiliated with YouTube or Google.")

@@ -7,8 +7,21 @@ struct CarTab: View {
     @AppStorage(Prefs.dashboardCard) private var dashboardCard = true
 
     var body: some View {
-        NavigationStack {
+        Stack {
             List {
+                #if LEGACY
+                // The build for TrollStore: the car shows the full-screen lyrics view.
+                Section {
+                    place(symbol: "rectangle.inset.filled", title: "Full-screen lyrics",
+                          detail: "Connect the iPhone to the car and open 7x Lyrics on the car's screen. Play a song in the Listen tab and the car shows its lyrics, line by line.")
+                    place(symbol: "playpause.fill", title: "Buttons on the car's screen",
+                          detail: "Previous, play or pause, and next. Tap the lyrics for Earlier and Later, which correct a song's timing, and Lines, whose arrows step through the lines.")
+                } header: {
+                    Text("In the car")
+                } footer: {
+                    Text("This build asks CarPlay for a screen of its own. iOS only allows that for apps Apple has approved for CarPlay, which is why it is installed with TrollStore.")
+                }
+                #else
                 Section {
                     preview
                         .listRowInsets(EdgeInsets())
@@ -47,11 +60,13 @@ struct CarTab: View {
                 } header: {
                     Text("Not available yet")
                 }
+                #endif
             }
             .navigationTitle("Car")
         }
     }
 
+    #if !LEGACY
     private var preview: some View {
         // Rebuilt every few seconds, so the made-up lines keep filling when nothing is playing.
         TimelineView(.periodic(from: .now, by: 8)) { _ in
@@ -78,6 +93,8 @@ struct CarTab: View {
             .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
             .environment(\.colorScheme, .dark)
     }
+
+    #endif
 
     private func place(symbol: String, title: String, detail: String) -> some View {
         HStack(alignment: .top, spacing: 12) {

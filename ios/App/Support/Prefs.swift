@@ -11,7 +11,13 @@ enum Prefs {
     private static let offsets = "songOffsets"
 
     static func registerDefaults() {
-        UserDefaults.standard.register(defaults: [nowPlayingLines: true, dashboardCard: true, keepScreenOn: true])
+        // In the build with the full-screen car view, the car's Now Playing screen keeps the song's own name and cover.
+        #if LEGACY
+        let linesInNowPlaying = false
+        #else
+        let linesInNowPlaying = true
+        #endif
+        UserDefaults.standard.register(defaults: [nowPlayingLines: linesInNowPlaying, dashboardCard: true, keepScreenOn: true])
     }
 
     static var showsNowPlayingLines: Bool { UserDefaults.standard.bool(forKey: nowPlayingLines) }

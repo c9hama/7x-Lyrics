@@ -40,8 +40,8 @@ struct LyricsTab: View {
         }
         .onAppear { visible = true; updateScreenLock() }
         .onDisappear { visible = false; updateScreenLock() }
-        .onChange(of: engine.playing) { _, _ in updateScreenLock() }
-        .onChange(of: keepScreenOn) { _, _ in updateScreenLock() }
+        .onChangeCompat(of: engine.playing) { _ in updateScreenLock() }
+        .onChangeCompat(of: keepScreenOn) { _ in updateScreenLock() }
     }
 
     /// Keeps the screen awake while lyrics are being followed here (handy on a phone mount).
@@ -144,7 +144,7 @@ struct LyricsTab: View {
                         let rtl = TextDirection.isRightToLeft(line.text)
                         Button { engine.seek(toLine: index) } label: {
                             Text(line.text)
-                                .font(isCurrent ? .system(.title, weight: .bold) : .system(.title3, weight: .semibold))
+                                .font(isCurrent ? Font.system(.title).weight(.bold) : Font.system(.title3).weight(.semibold))
                                 .foregroundStyle(.white.opacity(isCurrent ? 1 : max(0.22, 0.6 - Double(abs(index - engine.current)) * 0.09)))
                                 .multilineTextAlignment(rtl ? .trailing : .leading)
                                 .frame(maxWidth: .infinity, alignment: rtl ? .trailing : .leading)
@@ -161,7 +161,7 @@ struct LyricsTab: View {
             }
             .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.12),
                                          .init(color: .black, location: 0.86), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
-            .onChange(of: engine.current) { _, line in
+            .onChangeCompat(of: engine.current) { line in
                 withAnimation(.easeInOut(duration: 0.4)) { proxy.scrollTo(max(line, 0), anchor: .center) }
             }
             .onAppear { proxy.scrollTo(max(engine.current, 0), anchor: .center) }

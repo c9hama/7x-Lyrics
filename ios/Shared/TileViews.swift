@@ -124,6 +124,8 @@ struct TileModel {
     }
 }
 
+// The tiles themselves need iOS 17; the build for older iOS (see run.sh trollstore) leaves them out.
+#if !LEGACY
 /// A bar that fills between two moments. The system draws it, so inside a tile it keeps moving
 /// between the tile's refreshes.
 struct LiveBar: View {
@@ -315,3 +317,4 @@ struct SongTileBackground: View {
         }
     }
 }
+#endif

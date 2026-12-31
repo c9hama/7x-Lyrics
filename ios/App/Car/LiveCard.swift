@@ -1,3 +1,4 @@
+#if !LEGACY
 import ActivityKit
 import Foundation
 
@@ -44,3 +45,14 @@ final class LiveCard {
         appLog("card: ended")
     }
 }
+#else
+import Foundation
+
+/// The build for older iOS has no card: Live Activities start with iOS 16.1.
+@MainActor
+final class LiveCard {
+    func endLeftovers() {}
+    func show(_ state: LyricsAttributes.ContentState) {}
+    func end() {}
+}
+#endif

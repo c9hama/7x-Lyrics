@@ -7,8 +7,11 @@
 #   ./run.sh send <actions>        send actions to the running app
 #   ./run.sh js <label> '<script>' run a script in the player's page; the result goes to the log
 #   ./run.sh log [n]               copy the app's log off the iPhone and print its last n lines
-#   ./run.sh sim-build [nav|audio] build for Xcode's iPhone simulator, with a CarPlay permission
-#                                  (the simulator does not check it; real iPhones do)
+#   ./run.sh sim-build [nav|audio|legacy]  build for Xcode's iPhone simulator, with a CarPlay permission
+#                                  (the simulator does not check it; real iPhones do); legacy is the
+#                                  TrollStore variant: no tiles, runs from iOS 15
+#   ./run.sh trollstore            make build/trollstore/7x-Lyrics-TrollStore.tipa: the app for iOS 15 to 17.0
+#                                  with the full-screen car view switched on, for iPhones with TrollStore
 #   ./run.sh sim-run [nav|audio] [actions]   boot the simulator, install that build and open it
 #   ./run.sh sim-send | sim-js | sim-log | sim-shot <name> | sim-off   the same helpers for the simulator
 #
@@ -32,10 +35,40 @@ case "$1" in
     report $? "$OUT/build.log" ;;
   sim-build)
     KIND="${2:-nav}"; ENT="Config/CarPlayNavigation.entitlements"; [ "$KIND" = "audio" ] && ENT="Config/CarPlayAudio.entitlements"
-    xcodebuild -project "$HERE/SevenXLyrics.xcodeproj" -scheme SevenXLyrics -configuration Debug -sdk iphonesimulator \
-      -destination "generic/platform=iOS Simulator" SYMROOT="$OUT/sim-$KIND" OBJROOT="$OUT/sim-$KIND-intermediates" \
-      ONLY_ACTIVE_ARCH=NO SEVENX_SIM_ENTITLEMENTS="$ENT" build > "$OUT/sim-build.log" 2>&1
+    if [ "$KIND" = "legacy" ]; then
+      python3 "$HERE/tools/legacy-project.py" >/dev/null
+      xcodebuild -project "$HERE/SevenXLyricsLegacy.xcodeproj" -target SevenXLyrics -configuration Debug -sdk iphonesimulator \
+        SYMROOT="$OUT/sim-$KIND" OBJROOT="$OUT/sim-$KIND-intermediates" ONLY_ACTIVE_ARCH=NO SEVENX_SIM_ENTITLEMENTS="$ENT" \
+        IPHONEOS_DEPLOYMENT_TARGET=15.0 SWIFT_ACTIVE_COMPILATION_CONDITIONS="DEBUG LEGACY" build > "$OUT/sim-build.log" 2>&1
+    else
+      xcodebuild -project "$HERE/SevenXLyrics.xcodeproj" -scheme SevenXLyrics -configuration Debug -sdk iphonesimulator \
+        -destination "generic/platform=iOS Simulator" SYMROOT="$OUT/sim-$KIND" OBJROOT="$OUT/sim-$KIND-intermediates" \
+        ONLY_ACTIVE_ARCH=NO SEVENX_SIM_ENTITLEMENTS="$ENT" build > "$OUT/sim-build.log" 2>&1
+    fi
     report $? "$OUT/sim-build.log"; echo "app: $OUT/sim-$KIND/Debug-iphonesimulator/SevenXLyrics.app" ;;
+  trollstore)
+    # The app without the tiles extension, for iOS 15 and up, unsigned; then the car-screen permission is put
+    # into an ad-hoc signature. TrollStore keeps the permissions an app is signed with; a normal install refuses them.
+    T="$OUT/trollstore"; rm -rf "$T"; mkdir -p "$T/Payload"
+    python3 "$HERE/tools/legacy-project.py" >/dev/null
+    xcodebuild -project "$HERE/SevenXLyricsLegacy.xcodeproj" -target SevenXLyrics -configuration Release -sdk iphoneos \
+      CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" IPHONEOS_DEPLOYMENT_TARGET=15.0 \
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS="LEGACY" SYMROOT="$T/products" OBJROOT="$T/intermediates" build > "$T/build.log" 2>&1
+    report $? "$T/build.log"
+    APP_T="$T/products/Release-iphoneos/SevenXLyrics.app"; [ -d "$APP_T" ] || exit 1
+    cp -R "$APP_T" "$T/Payload/" && rm -rf "$T/Payload/SevenXLyrics.app/PlugIns"
+    cat > "$T/entitlements.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>com.apple.developer.carplay-maps</key>
+	<true/>
+</dict>
+</plist>
+PLIST
+    codesign -f -s - --entitlements "$T/entitlements.plist" --generate-entitlement-der "$T/Payload/SevenXLyrics.app" 2>/dev/null \
+      && (cd "$T" && zip -qry "7x-Lyrics-TrollStore.tipa" Payload && rm -rf Payload) && echo "made: $T/7x-Lyrics-TrollStore.tipa" ;;
   sim-run)
     # Boots the simulated iPhone if needed, installs the simulator build and opens it.
     KIND="${2:-nav}"; SIM="${SEVENX_SIM:-iPhone 16}"

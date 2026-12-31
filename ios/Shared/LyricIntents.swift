@@ -1,4 +1,6 @@
+#if !LEGACY
 import AppIntents
+#endif
 import Foundation
 
 /// How a button inside a tile reaches the player. The app fills this in when it starts; in the
@@ -7,6 +9,7 @@ enum IntentBridge {
     nonisolated(unsafe) static var seek: ((Double) -> Void)?
 }
 
+#if !LEGACY
 /// Jumps the song to a line. Declared as an audio intent, so the system runs it inside the app
 /// (which is the one playing). CarPlay does not pass touches to tiles; this is for the tile on
 /// the iPhone's own Home Screen.
@@ -28,3 +31,4 @@ struct SeekLineIntent: AudioPlaybackIntent {
         return .result()
     }
 }
+#endif

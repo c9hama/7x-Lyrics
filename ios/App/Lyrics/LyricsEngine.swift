@@ -370,6 +370,7 @@ final class LyricsEngine: ObservableObject {
     /// Hands the song to the tiles and asks the system to redraw them. Without `index` this only
     /// happens when something changed (song, play state, a jump); with it, for every new line.
     private func shareWithTiles(force: Bool = false, index: Int? = nil) {
+        #if !LEGACY   // no tiles in the build for older iOS
         guard hasSong || force else { return }
         let base = songPosition
         // The clock moment at which the song was at zero; it only moves on a jump or a stall.
@@ -404,6 +405,7 @@ final class LyricsEngine: ObservableObject {
         }
         #if DEBUG
         if let index { appLog(String(format: "tiles: line %d asked at %.1f s", index + 1, base)) }
+        #endif
         #endif
     }
 }

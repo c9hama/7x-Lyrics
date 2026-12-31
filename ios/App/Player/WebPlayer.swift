@@ -55,7 +55,7 @@ final class WebPlayer: NSObject, ObservableObject, WKScriptMessageHandler, WKNav
         webView.backgroundColor = .black
         webView.scrollView.backgroundColor = .black
         #if DEBUG
-        webView.isInspectable = true
+        if #available(iOS 16.4, *) { webView.isInspectable = true }
         #endif
     }
 

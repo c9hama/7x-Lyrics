@@ -24,7 +24,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         appLog("car screen: connected with a drawing window, \(Int(window.bounds.width))x\(Int(window.bounds.height)) points")
         self.interfaceController = interfaceController
         self.window = window
-        CarLyricsViewController.carStyle = templateApplicationScene.contentStyle
+        if #available(iOS 15.4, *) { CarLyricsViewController.carStyle = templateApplicationScene.contentStyle }
         LyricsEngine.shared.start()
 
         window.rootViewController = CarLyricsViewController()
@@ -59,6 +59,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     }
 
     /// The car tells its apps when it turns from day to night and back; the lyrics view's Auto look follows.
+    @available(iOS 15.4, *)
     func contentStyleDidChange(_ contentStyle: UIUserInterfaceStyle) {
         CarLyricsViewController.carStyle = contentStyle
         appLog("car screen: the car says \(contentStyle == .light ? "day" : "night")")
