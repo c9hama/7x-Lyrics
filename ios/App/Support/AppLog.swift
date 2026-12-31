@@ -7,9 +7,32 @@ private let logger = Logger(subsystem: "com.sevenxdevs.lyrics", category: "app")
 /// can be copied off the phone. Song names and lyric words are never logged.
 func appLog(_ message: String) {
     logger.info("\(message, privacy: .public)")
+    RecentLog.shared.add(message)
     #if DEBUG
     DebugLog.shared.add(message)
     #endif
+}
+
+/// The last few hundred lines, kept in memory so a tester can copy them (Settings > Copy diagnostics).
+final class RecentLog: @unchecked Sendable {
+    static let shared = RecentLog()
+    private let queue = DispatchQueue(label: "com.sevenxdevs.lyrics.recent")
+    private var lines: [String] = []
+    private let stamp: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "HH:mm:ss"
+        return f
+    }()
+
+    func add(_ message: String) {
+        let line = stamp.string(from: Date()) + " " + message
+        queue.async {
+            self.lines.append(line)
+            if self.lines.count > 300 { self.lines.removeFirst(self.lines.count - 300) }
+        }
+    }
+
+    var text: String { queue.sync { lines.joined(separator: "\n") } }
 }
 
 #if DEBUG

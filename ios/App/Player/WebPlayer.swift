@@ -140,6 +140,7 @@ final class WebPlayer: NSObject, ObservableObject, WKScriptMessageHandler, WKNav
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         isLoading = false
         appLog("player: page loaded")
+        Diagnostics.playerLoaded = true
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { failed(error) }
@@ -170,9 +171,12 @@ final class WebPlayer: NSObject, ObservableObject, WKScriptMessageHandler, WKNav
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let d = message.body as? [String: Any] else { return }
         if let event = d["event"] as? String {
+            // The frequent ones (a stall, a wait for data) would crowd out everything else in a tester's log.
+            var worthKeeping = !(event.contains("stalled") || event.contains("waiting"))
             #if DEBUG
-            appLog(String(format: "page: %@ at %.1f s", event, d["at"] as? Double ?? -1))
+            worthKeeping = true
             #endif
+            if worthKeeping { appLog(String(format: "page: %@ at %.1f s", event, d["at"] as? Double ?? -1)) }
             return
         }
         var s = PlayerSnapshot()

@@ -22,6 +22,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     func templateApplicationScene(_ templateApplicationScene: CPTemplateApplicationScene,
                                   didConnect interfaceController: CPInterfaceController, to window: CPWindow) {
         appLog("car screen: connected with a drawing window, \(Int(window.bounds.width))x\(Int(window.bounds.height)) points")
+        Diagnostics.carScreen = "yes, a drawing window, \(Int(window.bounds.width))x\(Int(window.bounds.height)) points"
         self.interfaceController = interfaceController
         self.window = window
         if #available(iOS 15.4, *) { CarLyricsViewController.carStyle = templateApplicationScene.contentStyle }
@@ -65,13 +66,18 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         appLog("car screen: the car says \(contentStyle == .light ? "day" : "night")")
     }
 
-    #if DEBUG
-    func sceneDidBecomeActive(_ scene: UIScene) { appLog("car screen: became active") }
-    func sceneWillResignActive(_ scene: UIScene) { appLog("car screen: will resign active") }
+    func sceneDidBecomeActive(_ scene: UIScene) {
+        Diagnostics.carScreenShowing = true
+        appLog("car screen: became active")
+    }
+
+    func sceneWillResignActive(_ scene: UIScene) {
+        Diagnostics.carScreenShowing = false
+        appLog("car screen: will resign active")
+    }
+
     func sceneWillEnterForeground(_ scene: UIScene) { appLog("car screen: will enter foreground") }
     func sceneDidEnterBackground(_ scene: UIScene) { appLog("car screen: entered background") }
-
-    #endif
 
     func templateApplicationScene(_ templateApplicationScene: CPTemplateApplicationScene,
                                   didDisconnect interfaceController: CPInterfaceController, from window: CPWindow) {
@@ -101,6 +107,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     func templateApplicationScene(_ templateApplicationScene: CPTemplateApplicationScene,
                                   didConnect interfaceController: CPInterfaceController) {
         appLog("car screen: connected with ready-made screens only")
+        Diagnostics.carScreen = "yes, ready-made screens only"
         self.interfaceController = interfaceController
         LyricsEngine.shared.start()
         let list = CPListTemplate(title: "Lyrics", sections: [])

@@ -4,15 +4,36 @@ struct SettingsTab: View {
     @EnvironmentObject private var player: WebPlayer
     @AppStorage(Prefs.keepScreenOn) private var keepScreenOn = true
     @AppStorage(Prefs.carLook) private var carLook = "auto"
+    @State private var copied = false
 
     private var version: String {
         let info = Bundle.main.infoDictionary
         return "\(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?"))"
     }
 
+    /// For people trying a test build: what to copy into a report, and where to send it.
+    private var testing: some View {
+        Section {
+            Button(copied ? "Copied. Paste it into your report" : "Copy diagnostics") {
+                UIPasteboard.general.string = Diagnostics.text()
+                copied = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3) { copied = false }
+            }
+            Link("Report what you see", destination: URL(string: "https://github.com/c9hama/7x-Lyrics/discussions/5")!)
+        } header: {
+            Text("Testing")
+        } footer: {
+            Text("Copies this iPhone's model and iOS version, whether the car gave the app a screen, and the app's recent log. No song names and no lyrics.")
+        }
+    }
+
     var body: some View {
         Stack {
             Form {
+                #if LEGACY
+                testing
+                #endif
+
                 Section {
                     Toggle("Keep the screen on in Lyrics", isOn: $keepScreenOn)
                 } header: {
@@ -48,6 +69,10 @@ struct SettingsTab: View {
                 } header: {
                     Text("Privacy")
                 }
+
+                #if !LEGACY
+                testing
+                #endif
 
                 Section("About") {
                     HStack {

@@ -12,6 +12,7 @@ import UIKit
 ///   look:<auto|light|dark>       choose the car screen's look
 ///   demo-on / demo-off           play a made-up song (original words) on every display, for clips and screenshots
 ///   slow-on / slow-off           slow the car view's change of line down, to look at it
+///   diagnostics                  write what Settings > Copy diagnostics would copy to Documents/diagnostics.txt
 ///   nudge:<seconds>              move this song's lines earlier (positive) or later, as the car's buttons do
 ///   carsays:<day|night|off>      stand in for the car's own day and night signal (off: back to the real one)
 ///   car:<w>x<h>[:<bar>] / car:off  show the car's lyrics view on the phone at a car screen's size in points,
@@ -49,6 +50,9 @@ final class DebugBridge {
             case _ where action.hasPrefix("nudge:"): LyricsEngine.shared.adjustOffset(by: Double(action.dropFirst(6)) ?? 0)
             case "demo-on": LyricsEngine.shared.startDemo()
             case "demo-off": LyricsEngine.shared.stopDemo()
+            case "diagnostics":
+                let file = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("diagnostics.txt")
+                try? Diagnostics.text().write(to: file, atomically: true, encoding: .utf8)
             case "slow-on": CarLyricsViewController.slowMotion = true
             case "slow-off": CarLyricsViewController.slowMotion = false
             case _ where action.hasPrefix("look:"): UserDefaults.standard.set(String(action.dropFirst(5)), forKey: Prefs.carLook)
