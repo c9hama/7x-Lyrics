@@ -12,7 +12,7 @@ it runs from Xcode on your own iPhone and is not on the App Store.
 > runs in Xcode's simulator. A real iPhone gives an app its own car screen only when Apple has
 > granted it a CarPlay entitlement, and this app has none. If you use TrollStore with CarPlay, or
 > know CarPlay entitlements, please say so in
-> [Discussions](https://github.com/c9hama/7x-Lyrics/discussions).
+> [this discussion](https://github.com/c9hama/7x-Lyrics/discussions/5).
 
 ## What it does
 

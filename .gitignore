@@ -6,3 +6,7 @@ local.properties
 .DS_Store
 app/libs/aauto.aar
 brag-output*/
+
+# Local settings with passwords or keys; never commit
+.env
+.env.*

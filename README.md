@@ -220,7 +220,7 @@ An iPhone version is in the [`ios`](ios/) folder: YouTube Music's web player wit
   <img src="ios/docs/carplay-demo.gif" alt="The full-screen lyrics view on a simulated CarPlay screen, playing a made-up demo song" width="560">
 </p>
 
-That view runs in Xcode's simulator only. A real iPhone gives an app its own car screen only when Apple has granted it a CarPlay entitlement, and this app has none. If you use TrollStore with CarPlay, or know CarPlay entitlements, please say so in [Discussions](https://github.com/c9hama/7x-Lyrics/discussions).
+That view runs in Xcode's simulator only. A real iPhone gives an app its own car screen only when Apple has granted it a CarPlay entitlement, and this app has none. If you use TrollStore with CarPlay, or know CarPlay entitlements, please say so in [this discussion](https://github.com/c9hama/7x-Lyrics/discussions/5).
 
 ## Build from source
 
