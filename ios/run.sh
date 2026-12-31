@@ -10,6 +10,10 @@
 #   ./run.sh sim-build [nav|audio|legacy]  build for Xcode's iPhone simulator, with a CarPlay permission
 #                                  (the simulator does not check it; real iPhones do); legacy is the
 #                                  TrollStore variant: no tiles, runs from iOS 15
+#   ./run.sh car-device <bundle id> [team id]
+#                                  for an Apple developer account that holds the CarPlay navigation entitlement:
+#                                  build the app with the full-screen car view for the connected iPhone, under a
+#                                  bundle identifier of that account, and install it
 #   ./run.sh trollstore            make build/trollstore/7x-Lyrics-TrollStore.tipa: the app for iOS 15 to 17.0
 #                                  with the full-screen car view switched on, for iPhones with TrollStore
 #   ./run.sh sim-run [nav|audio] [actions]   boot the simulator, install that build and open it
@@ -46,6 +50,18 @@ case "$1" in
         ONLY_ACTIVE_ARCH=NO SEVENX_SIM_ENTITLEMENTS="$ENT" build > "$OUT/sim-build.log" 2>&1
     fi
     report $? "$OUT/sim-build.log"; echo "app: $OUT/sim-$KIND/Debug-iphonesimulator/SevenXLyrics.app" ;;
+  car-device)
+    # The full-screen car view on a real iPhone. Only works with a developer account to which Apple has granted the
+    # CarPlay navigation entitlement; any other account's signing leaves the entitlement out and the build stops there.
+    BID="$2"; [ -z "$BID" ] && { echo "usage: ./run.sh car-device <a bundle identifier of your account> [team id]"; exit 1; }
+    python3 "$HERE/tools/legacy-project.py" >/dev/null
+    xcodebuild -project "$HERE/SevenXLyricsLegacy.xcodeproj" -target SevenXLyrics -configuration Release -sdk iphoneos \
+      -allowProvisioningUpdates -allowProvisioningDeviceRegistration DEVELOPMENT_TEAM="${3:-$(team)}" CODE_SIGN_STYLE=Automatic \
+      PRODUCT_BUNDLE_IDENTIFIER="$BID" CODE_SIGN_ENTITLEMENTS="Config/CarPlayDevice.entitlements" IPHONEOS_DEPLOYMENT_TARGET=15.0 \
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS="LEGACY" SYMROOT="$OUT/car-device" OBJROOT="$OUT/car-device-intermediates" build > "$OUT/car-device.log" 2>&1
+    report $? "$OUT/car-device.log"
+    [ -d "$OUT/car-device/Release-iphoneos/SevenXLyrics.app" ] || exit 1
+    xcrun devicectl device install app --device "$(phone)" "$OUT/car-device/Release-iphoneos/SevenXLyrics.app" 2>&1 | grep -vE "^\s*$" | tail -3 | cut -c1-160 ;;
   trollstore)
     # The app without the tiles extension, for iOS 15 and up, unsigned; then the car-screen permission is put
     # into an ad-hoc signature. TrollStore keeps the permissions an app is signed with; a normal install refuses them.

@@ -51,6 +51,22 @@ Lyrics come from YouTube Music's own synced lyrics for the exact recording first
 - **Tiles and the dashboard card on iOS older than 26.** CarPlay shows widgets and Live Activities
   from iOS 26 on. Now Playing works on older versions.
 
+## If your account has the CarPlay navigation entitlement
+
+Then you can run the full-screen car view on a real iPhone today, which nobody has done yet:
+
+```sh
+./run.sh car-device com.yourname.sevenxlyrics   # a bundle identifier of your own account; add your team id if you have several
+```
+
+It builds the app without the tiles, signs it with your team and `com.apple.developer.carplay-maps`,
+and installs it on the connected iPhone. Open 7x Lyrics on the car's screen (or in Apple's CarPlay
+Simulator) and play a song in the app's Listen tab. In the app, **Settings > Copy diagnostics** gives
+a short report; please paste it into
+[this discussion](https://github.com/c9hama/7x-Lyrics/discussions/5), whatever happened.
+
+With an account that does not hold the entitlement, the build stops at signing.
+
 ## The TrollStore build
 
 `./run.sh trollstore` makes `build/trollstore/7x-Lyrics-TrollStore.tipa`: the app for iOS 15 to 17.0
